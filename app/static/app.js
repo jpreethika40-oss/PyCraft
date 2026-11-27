@@ -34,6 +34,67 @@ document.addEventListener("DOMContentLoaded", () => {
   // Views
   const chatView = document.getElementById("chat-view");
   const workspaceView = document.getElementById("workspace-view");
+  const factoryView = document.getElementById("factory-view");
+
+  // Factory Entry & Elements
+  const headerFactoryBtn = document.getElementById("header-factory-btn");
+  const sidebarFactoryBtn = document.getElementById("sidebar-factory-btn");
+  const sidebarFactoryBadge = document.getElementById("sidebar-factory-badge");
+  const factoryCloseBtn = document.getElementById("factory-close-btn");
+  const factoryRefreshBtn = document.getElementById("factory-refresh-btn");
+  const factoryNewProjectBtn = document.getElementById("factory-new-project-btn");
+  const factoryStartProjectBtn = document.getElementById("factory-start-project-btn");
+  const factoryLoading = document.getElementById("factory-loading");
+  const factoryLoadingText = document.getElementById("factory-loading-text");
+  const factorySuccess = document.getElementById("factory-success");
+  const factorySuccessText = document.getElementById("factory-success-text");
+  const factorySuccessDismiss = document.getElementById("factory-success-dismiss");
+  const factoryError = document.getElementById("factory-error");
+  const factoryErrorText = document.getElementById("factory-error-text");
+  const factoryErrorDismiss = document.getElementById("factory-error-dismiss");
+  const factoryCountBadge = document.getElementById("factory-count-badge");
+  const factoryProjectList = document.getElementById("factory-project-list");
+  const factoryEmptyList = document.getElementById("factory-empty-list");
+  const factoryEmptySelection = document.getElementById("factory-empty-selection");
+  const factoryCreatePanel = document.getElementById("factory-create-panel");
+  const factoryCreateForm = document.getElementById("factory-create-form");
+  const factoryNameInput = document.getElementById("factory-name-input");
+  const factoryIdeaInput = document.getElementById("factory-idea-input");
+  const factoryCreateCancelBtn = document.getElementById("factory-create-cancel-btn");
+  const factoryCreateSubmitBtn = document.getElementById("factory-create-submit-btn");
+  const factoryProjectDetail = document.getElementById("factory-project-detail");
+  const factoryDetailName = document.getElementById("factory-detail-name");
+  const factoryDetailMeta = document.getElementById("factory-detail-meta");
+  const factoryReqStatusBadge = document.getElementById("factory-req-status-badge");
+  const factoryCurrentStageDesc = document.getElementById("factory-current-stage-desc");
+  const factoryNextStageNote = document.getElementById("factory-next-stage-note");
+  const factoryAdvanceDesignBtn = document.getElementById("factory-advance-design-btn");
+  const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
+  const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
+  const factoryDetailIdeaEditor = document.getElementById("factory-detail-idea-editor");
+  const factoryDetailIdeaInput = document.getElementById("factory-detail-idea-input");
+  const factoryCancelIdeaBtn = document.getElementById("factory-cancel-idea-btn");
+  const factorySaveIdeaBtn = document.getElementById("factory-save-idea-btn");
+  const factoryGenerateBtn = document.getElementById("factory-generate-btn");
+  const factoryEditReqBtn = document.getElementById("factory-edit-req-btn");
+  const factoryApproveBtn = document.getElementById("factory-approve-btn");
+  const factoryReqEmpty = document.getElementById("factory-req-empty");
+  const factoryReqView = document.getElementById("factory-req-view");
+  const reqViewProblem = document.getElementById("req-view-problem");
+  const reqViewUsers = document.getElementById("req-view-users");
+  const reqViewFunctional = document.getElementById("req-view-functional");
+  const reqViewNonFunctional = document.getElementById("req-view-nonfunctional");
+  const reqViewAssumptions = document.getElementById("req-view-assumptions");
+  const reqViewQuestions = document.getElementById("req-view-questions");
+  const factoryReqEditForm = document.getElementById("factory-req-edit-form");
+  const reqEditProblem = document.getElementById("req-edit-problem");
+  const reqEditUsers = document.getElementById("req-edit-users");
+  const reqEditFunctional = document.getElementById("req-edit-functional");
+  const reqEditNonFunctional = document.getElementById("req-edit-nonfunctional");
+  const reqEditAssumptions = document.getElementById("req-edit-assumptions");
+  const reqEditQuestions = document.getElementById("req-edit-questions");
+  const factoryCancelEditBtn = document.getElementById("factory-cancel-edit-btn");
+  const factorySaveReqBtn = document.getElementById("factory-save-req-btn");
 
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
@@ -104,11 +165,16 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentTheme = "dark";
   let currentSelectedFile = null;
   let isSendingMessage = false;
+  let factoryProjects = [];
+  let activeFactoryProjectId = null;
+  let activeFactoryProject = null;
+  let isFactoryBusy = false;
 
   const STORAGE_KEYS = {
     THEME: "pycraft_theme",
     CHATS: "pycraft_saved_chats",
     ACTIVE_CHAT: "pycraft_active_chat_id",
+    ACTIVE_FACTORY_PROJECT: "pycraft_active_factory_project_id",
   };
 
   // -------------------------------------------------------------------------
@@ -511,20 +577,42 @@ document.addEventListener("DOMContentLoaded", () => {
   if (sidebarNewChatBtn) sidebarNewChatBtn.addEventListener("click", createNewChat);
 
   // -------------------------------------------------------------------------
-  // Main View Switching: Chat vs. Workspace
+  // Main View Switching: Chat vs. Workspace vs. Factory
   // -------------------------------------------------------------------------
 
+  function updateHeaderFactoryState(isFactoryActive) {
+    if (headerFactoryBtn) {
+      headerFactoryBtn.classList.toggle("active", isFactoryActive);
+      headerFactoryBtn.setAttribute("aria-pressed", isFactoryActive ? "true" : "false");
+    }
+  }
+
   function showChatView() {
-    chatView.hidden = false;
-    workspaceView.hidden = true;
+    if (chatView) chatView.hidden = false;
+    if (workspaceView) workspaceView.hidden = true;
+    if (factoryView) factoryView.hidden = true;
+    updateHeaderFactoryState(false);
   }
 
   function showWorkspaceView() {
-    chatView.hidden = true;
-    workspaceView.hidden = false;
+    if (chatView) chatView.hidden = true;
+    if (workspaceView) workspaceView.hidden = false;
+    if (factoryView) factoryView.hidden = true;
+    updateHeaderFactoryState(false);
     // Load or refresh workspace files
     loadWorkspaceFiles();
     // Close sidebar on small screens
+    if (window.innerWidth <= 768) {
+      closeSidebar();
+    }
+  }
+
+  function showFactoryView() {
+    if (chatView) chatView.hidden = true;
+    if (workspaceView) workspaceView.hidden = true;
+    if (factoryView) factoryView.hidden = false;
+    updateHeaderFactoryState(true);
+    loadFactoryProjects();
     if (window.innerWidth <= 768) {
       closeSidebar();
     }
@@ -536,6 +624,24 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (workspaceCloseBtn) {
     workspaceCloseBtn.addEventListener("click", showChatView);
+  }
+
+  if (headerFactoryBtn) {
+    headerFactoryBtn.addEventListener("click", () => {
+      if (factoryView && !factoryView.hidden) {
+        showChatView();
+      } else {
+        showFactoryView();
+      }
+    });
+  }
+
+  if (sidebarFactoryBtn) {
+    sidebarFactoryBtn.addEventListener("click", showFactoryView);
+  }
+
+  if (factoryCloseBtn) {
+    factoryCloseBtn.addEventListener("click", showChatView);
   }
 
   // -------------------------------------------------------------------------
@@ -1327,6 +1433,717 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // -------------------------------------------------------------------------
+  // Software Factory (Phase 1: Projects & Requirements Analyst)
+  // -------------------------------------------------------------------------
+
+  function showFactoryLoading(text = "Working...") {
+    if (factoryLoadingText) factoryLoadingText.textContent = text;
+    if (factoryLoading) factoryLoading.hidden = false;
+  }
+
+  function hideFactoryLoading() {
+    if (factoryLoading) factoryLoading.hidden = true;
+  }
+
+  function showFactorySuccess(msg) {
+    hideFactoryError();
+    if (!msg) {
+      hideFactorySuccess();
+      return;
+    }
+    if (factorySuccessText) factorySuccessText.textContent = msg;
+    if (factorySuccess) factorySuccess.hidden = false;
+  }
+
+  function hideFactorySuccess() {
+    if (factorySuccess) factorySuccess.hidden = true;
+    if (factorySuccessText) factorySuccessText.textContent = "";
+  }
+
+  function showFactoryError(msg) {
+    hideFactorySuccess();
+    if (!msg) {
+      hideFactoryError();
+      return;
+    }
+    if (factoryErrorText) factoryErrorText.textContent = msg;
+    if (factoryError) factoryError.hidden = false;
+  }
+
+  function hideFactoryError() {
+    if (factoryError) factoryError.hidden = true;
+    if (factoryErrorText) factoryErrorText.textContent = "";
+  }
+
+  function setFactoryControlsBusy(busy) {
+    isFactoryBusy = busy;
+    const buttons = [
+      factoryNewProjectBtn,
+      factoryStartProjectBtn,
+      factoryRefreshBtn,
+      factoryCreateSubmitBtn,
+      factoryGenerateBtn,
+      factoryEditReqBtn,
+      factoryApproveBtn,
+      factorySaveReqBtn,
+      factorySaveIdeaBtn,
+    ];
+    buttons.forEach((btn) => {
+      if (btn) btn.disabled = busy;
+    });
+  }
+
+  if (factorySuccessDismiss) factorySuccessDismiss.addEventListener("click", hideFactorySuccess);
+  if (factoryErrorDismiss) factoryErrorDismiss.addEventListener("click", hideFactoryError);
+
+  function formatFactoryStatusLabel(statusVal) {
+    if (statusVal === "approved") return "Approved";
+    if (statusVal === "draft") return "Draft — Pending Approval";
+    return "Not Generated";
+  }
+
+  function formatShortStatusLabel(statusVal) {
+    if (statusVal === "approved") return "Approved";
+    if (statusVal === "draft") return "Draft";
+    return "New";
+  }
+
+  function formatIsoTimestamp(isoStr) {
+    if (!isoStr) return "";
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString();
+    } catch {
+      return isoStr;
+    }
+  }
+
+  function renderFactoryProjectsList() {
+    if (!factoryProjectList) return;
+    factoryProjectList.innerHTML = "";
+
+    const count = factoryProjects.length;
+    if (factoryCountBadge) factoryCountBadge.textContent = String(count);
+    if (sidebarFactoryBadge) {
+      sidebarFactoryBadge.textContent = String(count);
+      sidebarFactoryBadge.hidden = count === 0;
+    }
+
+    if (count === 0) {
+      if (factoryEmptyList) factoryEmptyList.hidden = false;
+      return;
+    }
+
+    if (factoryEmptyList) factoryEmptyList.hidden = true;
+
+    factoryProjects.forEach((proj) => {
+      const li = document.createElement("li");
+      li.className = `factory-project-item${proj.id === activeFactoryProjectId ? " selected" : ""}`;
+      li.setAttribute("role", "button");
+      li.setAttribute("tabindex", "0");
+
+      const topDiv = document.createElement("div");
+      topDiv.className = "factory-project-item-top";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "factory-project-item-name";
+      nameSpan.textContent = proj.name;
+
+      const statusSpan = document.createElement("span");
+      statusSpan.className = `stage-status-pill status-${(proj.requirements_status || "not_generated").replace(/_/g, "-")}`;
+      statusSpan.textContent = formatShortStatusLabel(proj.requirements_status);
+
+      topDiv.appendChild(nameSpan);
+      topDiv.appendChild(statusSpan);
+
+      const metaDiv = document.createElement("div");
+      metaDiv.className = "factory-project-item-meta";
+
+      const stageSpan = document.createElement("span");
+      stageSpan.textContent = `Stage: ${proj.current_stage || "requirements"}`;
+
+      const dateSpan = document.createElement("span");
+      dateSpan.textContent = formatIsoTimestamp(proj.updated_at);
+
+      metaDiv.appendChild(stageSpan);
+      metaDiv.appendChild(dateSpan);
+
+      li.appendChild(topDiv);
+      li.appendChild(metaDiv);
+
+      li.addEventListener("click", () => openFactoryProject(proj.id));
+      li.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openFactoryProject(proj.id);
+        }
+      });
+
+      factoryProjectList.appendChild(li);
+    });
+  }
+
+  function populateUlList(ulEl, items, emptyLabel) {
+    if (!ulEl) return;
+    ulEl.innerHTML = "";
+    if (!Array.isArray(items) || items.length === 0) {
+      const li = document.createElement("li");
+      li.className = "req-list-empty";
+      li.textContent = emptyLabel;
+      ulEl.appendChild(li);
+      return;
+    }
+    items.forEach((item) => {
+      const li = document.createElement("li");
+      li.textContent = item;
+      ulEl.appendChild(li);
+    });
+  }
+
+  function renderActiveFactoryProject() {
+    if (!activeFactoryProject) {
+      if (factoryProjectDetail) factoryProjectDetail.hidden = true;
+      if (factoryEmptySelection) factoryEmptySelection.hidden = false;
+      return;
+    }
+
+    if (factoryEmptySelection) factoryEmptySelection.hidden = true;
+    if (factoryCreatePanel) factoryCreatePanel.hidden = true;
+    if (factoryProjectDetail) factoryProjectDetail.hidden = false;
+
+    const p = activeFactoryProject;
+    if (factoryDetailName) factoryDetailName.textContent = p.name;
+
+    if (factoryDetailMeta) {
+      let metaText = `Created ${formatIsoTimestamp(p.created_at)} • Updated ${formatIsoTimestamp(p.updated_at)}`;
+      if (p.requirements_approved && p.approved_at) {
+        metaText += ` • Approved ${formatIsoTimestamp(p.approved_at)}`;
+      }
+      factoryDetailMeta.textContent = metaText;
+    }
+
+    if (factoryReqStatusBadge) {
+      const statusKey = (p.requirements_status || "not_generated").replace(/_/g, "-");
+      factoryReqStatusBadge.className = `stage-status-pill status-${statusKey}`;
+      factoryReqStatusBadge.textContent = formatFactoryStatusLabel(p.requirements_status);
+    }
+
+    if (factoryCurrentStageDesc) {
+      factoryCurrentStageDesc.textContent = p.requirements_approved
+        ? `Role: ${p.analyst_role || "Requirements Analyst"} • Requirements Approved`
+        : `Role: ${p.analyst_role || "Requirements Analyst"} • Active Stage`;
+    }
+
+    if (factoryNextStageNote) {
+      factoryNextStageNote.textContent = p.requirements_approved
+        ? "Requirements approved! Design is the next planned stage and is not implemented in Phase 1."
+        : "Approve requirements first before advancing. Design is the next planned stage and is not implemented in Phase 1.";
+    }
+
+    if (factoryAdvanceDesignBtn) {
+      factoryAdvanceDesignBtn.disabled = true;
+      factoryAdvanceDesignBtn.textContent = p.requirements_approved
+        ? "Design Stage (Not implemented in Phase 1)"
+        : "Design Stage Locked";
+    }
+
+    // Idea view vs edit reset
+    if (factoryDetailIdeaText) {
+      factoryDetailIdeaText.textContent = p.idea;
+      factoryDetailIdeaText.hidden = false;
+    }
+    if (factoryDetailIdeaEditor) factoryDetailIdeaEditor.hidden = true;
+    if (factoryEditIdeaBtn) factoryEditIdeaBtn.hidden = false;
+
+    // Requirements View & Actions
+    if (factoryReqEditForm) factoryReqEditForm.hidden = true;
+
+    if (!p.requirements) {
+      if (factoryGenerateBtn) factoryGenerateBtn.textContent = "Generate Requirements Draft";
+      if (factoryEditReqBtn) factoryEditReqBtn.hidden = true;
+      if (factoryApproveBtn) factoryApproveBtn.hidden = true;
+      if (factoryReqEmpty) factoryReqEmpty.hidden = false;
+      if (factoryReqView) factoryReqView.hidden = true;
+    } else {
+      if (factoryGenerateBtn) factoryGenerateBtn.textContent = "Regenerate Draft";
+      if (factoryEditReqBtn) factoryEditReqBtn.hidden = false;
+      if (factoryApproveBtn) {
+        factoryApproveBtn.hidden = false;
+        if (p.requirements_approved) {
+          factoryApproveBtn.textContent = "Approved ✓";
+          factoryApproveBtn.disabled = true;
+        } else {
+          factoryApproveBtn.textContent = "Approve Requirements";
+          factoryApproveBtn.disabled = isFactoryBusy;
+        }
+      }
+
+      if (factoryReqEmpty) factoryReqEmpty.hidden = true;
+      if (factoryReqView) factoryReqView.hidden = false;
+
+      const req = p.requirements;
+      if (reqViewProblem) reqViewProblem.textContent = req.problem_statement || "";
+      populateUlList(reqViewUsers, req.intended_users, "No intended users specified.");
+      populateUlList(reqViewFunctional, req.functional_requirements, "No functional requirements specified.");
+      populateUlList(reqViewNonFunctional, req.non_functional_requirements, "None specified.");
+      populateUlList(reqViewAssumptions, req.assumptions, "None listed.");
+      populateUlList(reqViewQuestions, req.open_questions, "No open questions.");
+    }
+  }
+
+  async function loadFactoryProjects(silent = false) {
+    if (!silent) {
+      hideFactoryError();
+      showFactoryLoading("Loading saved Factory projects...");
+    }
+
+    try {
+      const response = await fetch("/factory/projects", {
+        headers: { "Accept": "application/json" },
+      });
+
+      if (!response.ok) {
+        let detail = `Failed to load projects (${response.status})`;
+        try {
+          const errData = await response.json();
+          if (errData && errData.detail) detail = errData.detail;
+        } catch { }
+        throw new Error(detail);
+      }
+
+      const data = await response.json();
+      factoryProjects = Array.isArray(data.projects) ? data.projects : [];
+
+      if (!activeFactoryProjectId) {
+        try {
+          const savedProjId = localStorage.getItem(STORAGE_KEYS.ACTIVE_FACTORY_PROJECT);
+          if (savedProjId && factoryProjects.some((p) => p.id === savedProjId)) {
+            activeFactoryProjectId = savedProjId;
+          }
+        } catch { }
+      } else if (!factoryProjects.some((p) => p.id === activeFactoryProjectId)) {
+        activeFactoryProjectId = null;
+        activeFactoryProject = null;
+      }
+
+      renderFactoryProjectsList();
+
+      if (!silent) {
+        if (activeFactoryProjectId) {
+          await openFactoryProject(activeFactoryProjectId, false);
+        } else {
+          if (factoryCreatePanel && factoryCreatePanel.hidden) {
+            if (factoryEmptySelection) factoryEmptySelection.hidden = false;
+            if (factoryProjectDetail) factoryProjectDetail.hidden = true;
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Factory projects list error:", err);
+      if (!silent) {
+        showFactoryError(err.message || "Could not load Factory projects.");
+      }
+    } finally {
+      if (!silent) hideFactoryLoading();
+    }
+  }
+
+  async function openFactoryProject(projectId, clearAlerts = true) {
+    if (!projectId || isFactoryBusy) return;
+    if (clearAlerts) {
+      hideFactoryError();
+      hideFactorySuccess();
+    }
+    showFactoryLoading("Opening project...");
+
+    try {
+      const response = await fetch(`/factory/projects/${encodeURIComponent(projectId)}`, {
+        headers: { "Accept": "application/json" },
+      });
+
+      if (!response.ok) {
+        let detail = `Could not open project (${response.status})`;
+        try {
+          const errData = await response.json();
+          if (errData && errData.detail) detail = errData.detail;
+        } catch { }
+        throw new Error(detail);
+      }
+
+      activeFactoryProject = await response.json();
+      activeFactoryProjectId = activeFactoryProject.id;
+      try {
+        localStorage.setItem(STORAGE_KEYS.ACTIVE_FACTORY_PROJECT, activeFactoryProjectId);
+      } catch { }
+
+      renderFactoryProjectsList();
+      renderActiveFactoryProject();
+    } catch (err) {
+      console.error("Open Factory project error:", err);
+      showFactoryError(err.message || "Failed to load project details.");
+    } finally {
+      hideFactoryLoading();
+    }
+  }
+
+  function showCreateFactoryProjectForm() {
+    hideFactoryError();
+    hideFactorySuccess();
+    if (factoryEmptySelection) factoryEmptySelection.hidden = true;
+    if (factoryProjectDetail) factoryProjectDetail.hidden = true;
+    if (factoryCreatePanel) factoryCreatePanel.hidden = false;
+    if (factoryNameInput) {
+      factoryNameInput.value = "";
+      factoryNameInput.focus();
+    }
+    if (factoryIdeaInput) factoryIdeaInput.value = "";
+  }
+
+  if (factoryNewProjectBtn) factoryNewProjectBtn.addEventListener("click", showCreateFactoryProjectForm);
+  if (factoryStartProjectBtn) factoryStartProjectBtn.addEventListener("click", showCreateFactoryProjectForm);
+  if (factoryRefreshBtn) factoryRefreshBtn.addEventListener("click", () => loadFactoryProjects(false));
+
+  if (factoryCreateCancelBtn) {
+    factoryCreateCancelBtn.addEventListener("click", () => {
+      if (factoryCreatePanel) factoryCreatePanel.hidden = true;
+      renderActiveFactoryProject();
+    });
+  }
+
+  if (factoryCreateForm) {
+    factoryCreateForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isFactoryBusy) return;
+
+      const name = factoryNameInput ? factoryNameInput.value.trim() : "";
+      const idea = factoryIdeaInput ? factoryIdeaInput.value.trim() : "";
+
+      if (!name || !idea) {
+        showFactoryError("Please provide both a project name and a software idea.");
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      showFactoryLoading("Creating project...");
+      hideFactoryError();
+      hideFactorySuccess();
+
+      try {
+        const response = await fetch("/factory/projects", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({ name, idea }),
+        });
+
+        if (!response.ok) {
+          let detail = `Failed to create project (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        const created = await response.json();
+        activeFactoryProject = created;
+        activeFactoryProjectId = created.id;
+        try {
+          localStorage.setItem(STORAGE_KEYS.ACTIVE_FACTORY_PROJECT, activeFactoryProjectId);
+        } catch { }
+
+        if (factoryCreatePanel) factoryCreatePanel.hidden = true;
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(`Project '${created.name}' created. Click 'Generate Requirements Draft' to begin.`);
+      } catch (err) {
+        console.error("Create Factory project error:", err);
+        showFactoryError(err.message || "Failed to create project.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Idea Inline Editing
+  if (factoryEditIdeaBtn) {
+    factoryEditIdeaBtn.addEventListener("click", () => {
+      if (!activeFactoryProject) return;
+      if (factoryDetailIdeaText) factoryDetailIdeaText.hidden = true;
+      if (factoryEditIdeaBtn) factoryEditIdeaBtn.hidden = true;
+      if (factoryDetailIdeaInput) {
+        factoryDetailIdeaInput.value = activeFactoryProject.idea || "";
+        factoryDetailIdeaInput.focus();
+      }
+      if (factoryDetailIdeaEditor) factoryDetailIdeaEditor.hidden = false;
+    });
+  }
+
+  if (factoryCancelIdeaBtn) {
+    factoryCancelIdeaBtn.addEventListener("click", () => {
+      if (factoryDetailIdeaEditor) factoryDetailIdeaEditor.hidden = true;
+      if (factoryDetailIdeaText) factoryDetailIdeaText.hidden = false;
+      if (factoryEditIdeaBtn) factoryEditIdeaBtn.hidden = false;
+    });
+  }
+
+  if (factorySaveIdeaBtn) {
+    factorySaveIdeaBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+      const newIdea = factoryDetailIdeaInput ? factoryDetailIdeaInput.value.trim() : "";
+      if (!newIdea) {
+        showFactoryError("Software idea cannot be empty.");
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      showFactoryLoading("Saving updated idea...");
+
+      try {
+        const response = await fetch(`/factory/projects/${encodeURIComponent(activeFactoryProject.id)}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({ idea: newIdea }),
+        });
+
+        if (!response.ok) {
+          let detail = `Failed to update idea (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Project idea saved.");
+      } catch (err) {
+        showFactoryError(err.message || "Could not save project idea.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Generate Requirements Draft
+  if (factoryGenerateBtn) {
+    factoryGenerateBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Requirements Analyst is analyzing your software idea...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/requirements/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ idea: activeFactoryProject.idea }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Requirements generation failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Requirements draft generated. Review, edit if needed, and approve when ready.");
+      } catch (err) {
+        console.error("Requirements generation error:", err);
+        showFactoryError(err.message || "Failed to generate requirements draft.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Edit Requirements Draft
+  if (factoryEditReqBtn) {
+    factoryEditReqBtn.addEventListener("click", () => {
+      if (!activeFactoryProject || !activeFactoryProject.requirements) return;
+      hideFactoryError();
+      hideFactorySuccess();
+
+      const req = activeFactoryProject.requirements;
+      if (reqEditProblem) reqEditProblem.value = req.problem_statement || "";
+      if (reqEditUsers) reqEditUsers.value = (req.intended_users || []).join("\n");
+      if (reqEditFunctional) reqEditFunctional.value = (req.functional_requirements || []).join("\n");
+      if (reqEditNonFunctional) reqEditNonFunctional.value = (req.non_functional_requirements || []).join("\n");
+      if (reqEditAssumptions) reqEditAssumptions.value = (req.assumptions || []).join("\n");
+      if (reqEditQuestions) reqEditQuestions.value = (req.open_questions || []).join("\n");
+
+      if (factoryReqView) factoryReqView.hidden = true;
+      if (factoryEditReqBtn) factoryEditReqBtn.hidden = true;
+      if (factoryApproveBtn) factoryApproveBtn.hidden = true;
+      if (factoryReqEditForm) factoryReqEditForm.hidden = false;
+      if (reqEditProblem) reqEditProblem.focus();
+    });
+  }
+
+  if (factoryCancelEditBtn) {
+    factoryCancelEditBtn.addEventListener("click", () => {
+      if (factoryReqEditForm) factoryReqEditForm.hidden = true;
+      renderActiveFactoryProject();
+    });
+  }
+
+  function parseTextareaLines(el) {
+    if (!el) return [];
+    return el.value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0);
+  }
+
+  if (factoryReqEditForm) {
+    factoryReqEditForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeFactoryProject || isFactoryBusy) return;
+
+      const problemStatement = reqEditProblem ? reqEditProblem.value.trim() : "";
+      const intendedUsers = parseTextareaLines(reqEditUsers);
+      const functionalReqs = parseTextareaLines(reqEditFunctional);
+      const nonFunctionalReqs = parseTextareaLines(reqEditNonFunctional);
+      const assumptions = parseTextareaLines(reqEditAssumptions);
+      const openQuestions = parseTextareaLines(reqEditQuestions);
+
+      if (!problemStatement) {
+        showFactoryError("Problem statement cannot be empty.");
+        return;
+      }
+      if (intendedUsers.length === 0) {
+        showFactoryError("Please include at least one intended user.");
+        return;
+      }
+      if (functionalReqs.length === 0) {
+        showFactoryError("Please include at least one functional requirement.");
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      showFactoryLoading("Saving requirement edits...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/requirements`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({
+              problem_statement: problemStatement,
+              intended_users: intendedUsers,
+              functional_requirements: functionalReqs,
+              non_functional_requirements: nonFunctionalReqs,
+              assumptions: assumptions,
+              open_questions: openQuestions,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to save edits (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Requirements updated and saved as draft. Click 'Approve Requirements' to confirm.");
+      } catch (err) {
+        console.error("Save edited requirements error:", err);
+        showFactoryError(err.message || "Failed to save edited requirements.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Explicitly Approve Requirements
+  if (factoryApproveBtn) {
+    factoryApproveBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || !activeFactoryProject.requirements || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Recording explicit approval...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/requirements/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ approved: true }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to approve requirements (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Requirements for '${activeFactoryProject.name}' have been approved and saved. Design is the next planned stage (not implemented in Phase 1).`
+        );
+      } catch (err) {
+        console.error("Approve requirements error:", err);
+        showFactoryError(err.message || "Failed to approve requirements.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
 
@@ -1380,8 +2197,11 @@ document.addEventListener("DOMContentLoaded", () => {
     openSidebar,
     closeSidebar,
     showWorkspaceView,
+    showFactoryView,
     showChatView,
     loadWorkspaceFiles,
+    loadFactoryProjects,
+    openFactoryProject,
     viewWorkspaceFile,
     backToFileListView,
     getCurrentSelectedFile: () => currentSelectedFile,
@@ -1395,6 +2215,7 @@ document.addEventListener("DOMContentLoaded", () => {
     hideErrorBanner,
     getSavedChats: () => savedChats,
     getActiveChatId: () => activeChatId,
+    getActiveFactoryProject: () => activeFactoryProject,
   };
 
   // -------------------------------------------------------------------------
@@ -1404,5 +2225,6 @@ document.addEventListener("DOMContentLoaded", () => {
   initTheme();
   loadSavedChatsFromStorage();
   loadWorkspaceFiles(); // Initial silent load to populate badge
+  loadFactoryProjects(true); // Initial silent load to populate Factory badge
   messageInput.focus();
 });

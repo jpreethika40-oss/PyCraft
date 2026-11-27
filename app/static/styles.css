@@ -79,6 +79,8 @@
 .error-banner[hidden],
 .app-sidebar[hidden],
 .workspace-view[hidden],
+.factory-view[hidden],
+.factory-status-box[hidden],
 .modal-backdrop[hidden] {
   display: none !important;
 }
@@ -476,6 +478,9 @@ body {
   padding: 10px 12px;
   border-top: 1px solid var(--border-subtle);
   background-color: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .sidebar-footer-btn {
@@ -1224,6 +1229,590 @@ body {
 }
 
 /* ==========================================================================
+   3. Software Factory View
+   ========================================================================== */
+
+.header-action-btn.active {
+  border-color: var(--border-active);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-heading);
+}
+
+.factory-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background-color: var(--bg-app);
+  overflow: hidden;
+}
+
+.factory-view[hidden] {
+  display: none !important;
+}
+
+.factory-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 1240px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 16px 20px;
+  overflow: hidden;
+}
+
+.factory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.factory-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.2rem;
+}
+
+.factory-title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.factory-subtitle {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.factory-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.factory-primary-btn {
+  background-color: var(--accent-color);
+  border: 1px solid transparent;
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+
+.factory-primary-btn:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.factory-primary-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.factory-approve-btn {
+  background-color: var(--accent-color);
+  border: 1px solid transparent;
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s, opacity 0.15s;
+}
+
+.factory-approve-btn:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.factory-approve-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Factory Status Banners */
+.factory-status-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  margin-bottom: 12px;
+  font-size: 0.86rem;
+}
+
+.factory-status-box.success-box {
+  background-color: rgba(35, 134, 54, 0.14);
+  border-color: var(--accent-color);
+  color: var(--text-main);
+}
+
+.factory-status-box.error-box {
+  background-color: rgba(218, 54, 51, 0.12);
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+.status-success-text {
+  flex: 1;
+}
+
+/* Two-Pane Factory Layout */
+.factory-body {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.factory-projects-pane {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.factory-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-elevated);
+}
+
+.factory-pane-heading {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.factory-project-list {
+  list-style: none;
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.factory-project-item {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.factory-project-item:hover {
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--border-active);
+}
+
+.factory-project-item.selected {
+  background-color: var(--bg-surface-elevated);
+  border-color: var(--border-active);
+}
+
+.factory-project-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.factory-project-item-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.factory-project-item-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.factory-empty-list {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.factory-empty-hint {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Right Detail Pane */
+.factory-detail-pane {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.factory-empty-selection {
+  margin: auto;
+  max-width: 520px;
+  text-align: center;
+  padding: 36px 24px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.factory-empty-selection h3 {
+  font-size: 1.15rem;
+  color: var(--text-heading);
+}
+
+.factory-empty-selection p {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.factory-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.factory-project-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.factory-detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.factory-detail-name {
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.factory-detail-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.stage-status-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  white-space: nowrap;
+}
+
+.stage-status-pill.status-not-generated {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-muted);
+}
+
+.stage-status-pill.status-draft {
+  background-color: rgba(210, 153, 34, 0.16);
+  border-color: #d29922;
+  color: #d29922;
+}
+
+.stage-status-pill.status-approved {
+  background-color: rgba(35, 134, 54, 0.18);
+  border-color: var(--accent-color);
+  color: #3fb950;
+}
+
+[data-theme="light"] .stage-status-pill.status-approved {
+  color: #1a7f37;
+}
+
+[data-theme="light"] .stage-status-pill.status-draft {
+  color: #9a6700;
+}
+
+/* Stage Cards Row */
+.factory-stages-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.stage-step-card {
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-step-card.stage-active {
+  border-color: var(--border-active);
+}
+
+.stage-step-card.stage-locked {
+  opacity: 0.85;
+}
+
+.stage-step-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stage-step-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stage-step-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.stage-step-desc {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.stage-locked-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: not-allowed;
+}
+
+/* Idea Section */
+.factory-idea-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.factory-idea-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.factory-idea-text {
+  font-size: 0.9rem;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  background-color: var(--bg-app);
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+}
+
+/* Forms & Inputs */
+.factory-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.factory-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.factory-label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.factory-input,
+.factory-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.factory-input:focus,
+.factory-textarea:focus {
+  border-color: var(--border-active);
+}
+
+.factory-textarea {
+  resize: vertical;
+}
+
+.factory-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Requirements View & Editor */
+.factory-req-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.factory-section-heading {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.factory-role-note,
+.factory-edit-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.factory-req-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.factory-req-empty {
+  padding: 28px 16px;
+  text-align: center;
+  background-color: var(--bg-app);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.factory-req-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.req-grid,
+.req-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.req-block {
+  background-color: var(--bg-app);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.req-block h4 {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-heading);
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 4px;
+}
+
+.req-paragraph {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  white-space: pre-wrap;
+}
+
+.req-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.86rem;
+  color: var(--text-main);
+}
+
+.req-list-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  list-style: none;
+  margin-left: -18px;
+}
+
+.factory-req-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
 
@@ -1252,5 +1841,24 @@ body {
 
   .message-bubble {
     max-width: 92%;
+  }
+
+  .factory-container {
+    padding: 12px;
+    overflow-y: auto;
+  }
+
+  .factory-body {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .factory-projects-pane {
+    width: 100%;
+    max-height: 220px;
+  }
+
+  .factory-detail-pane {
+    overflow: visible;
   }
 }

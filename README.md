@@ -32,18 +32,23 @@ PyCraft/
 ├── app/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
-│   ├── workspace.py          # Workspace isolation, path containment & safe read/write tools
+│   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
+│   ├── factory.py            # Factory project persistence, Requirements Analyst role & stage gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
-│       ├── index.html        # Clean, responsive chat interface with workspace panel
+│       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
 │       ├── styles.css        # Modern responsive dark/light styles & activity indicators
-│       └── app.js            # Client-side chat logic, SSE streaming, file viewer & safe DOM rendering
+│       └── app.js            # Client-side chat, workspace & Factory logic with safe DOM rendering
 ├── workspace/                # Default isolated workspace directory for file operations
-│   └── hello.txt             # Sample workspace file
+├── factory_data/             # Persistent Factory project metadata (separate from workspace/)
+│   └── projects/             # One atomically written JSON file per Factory project
 ├── tests/
-│   ├── test_workspace.py     # Automated test suite (34 tests) for workspace safeguards & endpoints
-│   └── test_agent.py         # Automated test suite (18 tests) for agent loop & tool orchestration
-├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE)
+│   ├── test_workspace.py     # Automated test suite for workspace safeguards & endpoints
+│   ├── test_agent.py         # Automated test suite for agent loop & tool orchestration
+│   ├── test_delete_tool.py   # Automated test suite for safe file deletion & confirmation
+│   ├── test_interface_and_fix.py # UI contracts & workspace preview tests
+│   └── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
+├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
 └── README.md                 # Complete project documentation and run guide
@@ -360,6 +365,46 @@ Run all 52 automated unit and integration tests across all phases:
 | **Overwrite Safety** | None | None | None | HTTP 409 Conflict check | **Explicit user confirmation check** |
 | **Safety Limits** | None | None | 100 KB limit | 100 KB limit | **Max 6 iterations limit + tool allowlist** |
 | **Agent Loop** | None | None | None | None | **Multi-turn reasoning & tool loop** |
+
+---
+
+## Software Factory — Phase 1: Factory Foundation & Requirements Analyst
+
+In **Factory Phase 1**, PyCraft adds an interactive **Software Factory** area alongside the existing Chat and Workspace browser so users can turn raw software ideas into reviewed, approved requirements before any Design or Coding stage runs.
+
+### How Requirements Analyst Works (Specialist Role, Same Configured Model)
+- The **Requirements Analyst** is a dedicated **specialist role** powered by the same configured Google Gemini model (`GEMINI_MODEL` via the backend `google-genai` SDK) — **not a separate AI model**.
+- Guided by role-specific system instructions and structured JSON output validation (`RequirementsDraft`), the Analyst reads your project name and software idea, avoids inventing unprovided facts, and captures missing or uncertain details as **Assumptions** and **Open Questions**.
+- The API key stays strictly on the FastAPI backend and is never sent to browser code or returned in API error payloads.
+
+### Factory Workflow (Phase 1)
+1. **Open Factory:** Click **🏭 Factory** in the top header or **Software Factory** in the sidebar.
+2. **Create Project:** Enter a project name and software idea (`POST /factory/projects`).
+3. **Generate Requirements Draft:** Click **Generate Requirements Draft** (`POST /factory/projects/{id}/requirements/generate`). The Requirements Analyst produces:
+   - Problem statement
+   - Intended users
+   - Functional requirements
+   - Non-functional requirements
+   - Assumptions
+   - Open questions
+4. **Review & Edit:** Review the structured sections, edit any fields (`PUT /factory/projects/{id}/requirements`), or update the project idea (`PUT /factory/projects/{id}`). Any edit resets approval to **Draft**.
+5. **Explicit Approval:** Click **Approve Requirements** (`POST /factory/projects/{id}/requirements/approve`).
+6. **Stage Gate:** Later stages cannot run before explicit approval (`HTTP 409 Conflict`). Even after approval, **Design** is displayed as the next planned stage and is clearly marked **Not implemented in Phase 1** (`HTTP 501 Not Implemented`).
+
+### Project Persistence
+- Factory projects are stored as validated JSON files inside `factory_data/projects/{project_id}.json` (configurable via `PYCRAFT_FACTORY_DIR`), completely separate from user files in `workspace/`.
+- Writes use the same atomic pattern (`NamedTemporaryFile` + `fsync` + `os.replace`) as the workspace service, so interrupted saves never corrupt project files and saved projects survive page refreshes and server restarts.
+- Phase 1 never creates or modifies source files inside `workspace/`.
+
+### Factory Phase 1 API Endpoints
+- `GET /factory/projects` — List saved projects and status summaries.
+- `POST /factory/projects` — Create a new named project with a software idea.
+- `GET /factory/projects/{project_id}` — Fetch full project details, requirements draft, and approval state.
+- `PUT /factory/projects/{project_id}` — Update project name or idea.
+- `POST /factory/projects/{project_id}/requirements/generate` — Run the Requirements Analyst role on the project idea.
+- `PUT /factory/projects/{project_id}/requirements` — Save edited requirements draft.
+- `POST /factory/projects/{project_id}/requirements/approve` — Explicitly approve current requirements.
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Stage gate endpoint enforcing approval before later stages (returns 409 if unapproved, 501 for Design in Phase 1).
 
 ---
 

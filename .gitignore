@@ -20,6 +20,9 @@ htmlcov/
 .env
 .env.local
 
+# Factory runtime project data
+factory_data/
+
 # Operating System Files
 .DS_Store
 Thumbs.db

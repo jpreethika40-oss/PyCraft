@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import AsyncGenerator
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query, Request, status
+from fastapi import Body, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,6 +25,29 @@ from app.agent import (
     execute_agent_tool,
     check_user_overwrite_confirmation,
     check_user_delete_confirmation,
+)
+from app.factory import (
+    ApproveRequirementsRequest,
+    FactoryConfigError,
+    FactoryOutputError,
+    FactoryProject,
+    FactoryProjectSummary,
+    FactoryUpstreamError,
+    GenerateRequirementsRequest,
+    ProjectCreateRequest,
+    ProjectUpdateRequest,
+    RequirementsDraft,
+    StageNotApprovedError,
+    StageNotImplementedError,
+    approve_project_requirements,
+    check_next_stage_access,
+    create_project,
+    generate_requirements_draft,
+    get_project,
+    list_projects,
+    save_generated_requirements,
+    update_project_details,
+    update_project_requirements,
 )
 
 # Setup logging
@@ -119,6 +142,11 @@ class FileDeleteResponse(BaseModel):
     path: str = Field(..., description="Workspace-relative path of the deleted file")
     deleted: bool = Field(default=True, description="Whether the file was successfully deleted")
     status: str = Field(default="ok", description="Status indicator")
+
+
+class FactoryProjectListResponse(BaseModel):
+    projects: list[FactoryProjectSummary] = Field(..., description="Saved Factory projects")
+    count: int = Field(..., description="Total count of saved Factory projects")
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +647,194 @@ async def chat_endpoint(request: Request, payload: ChatRequest):
         status_code=last_status_code,
         detail=last_error_detail or "Unable to get a response from the AI model.",
     )
+
+
+# ---------------------------------------------------------------------------
+# Factory Phase 1 Endpoints: Projects & Requirements Analyst
+# ---------------------------------------------------------------------------
+
+def _handle_factory_storage_error(exc: Exception, project_id: str = "") -> HTTPException:
+    """Map Factory domain exceptions to safe HTTP status codes without leaking paths or secrets."""
+    if isinstance(exc, FileNotFoundError):
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    if isinstance(exc, PermissionError):
+        return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    if isinstance(exc, StageNotApprovedError):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, StageNotImplementedError):
+        return HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(exc))
+    if isinstance(exc, ValueError):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    logger.error(f"Unexpected Factory error (project={project_id}): {exc}")
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="An unexpected error occurred while accessing Factory project data.",
+    )
+
+
+@app.get(
+    "/factory/projects",
+    response_model=FactoryProjectListResponse,
+    summary="List saved Factory projects",
+    tags=["factory"],
+)
+async def list_factory_projects_endpoint():
+    """Return all persisted Factory projects ordered by most recently updated."""
+    try:
+        projects = list_projects()
+        return FactoryProjectListResponse(projects=projects, count=len(projects))
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc)
+
+
+@app.post(
+    "/factory/projects",
+    response_model=FactoryProject,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new Factory project",
+    tags=["factory"],
+)
+async def create_factory_project_endpoint(payload: ProjectCreateRequest):
+    """Create and persist a new named software project with an initial idea."""
+    try:
+        return create_project(name=payload.name, idea=payload.idea)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc)
+
+
+@app.get(
+    "/factory/projects/{project_id}",
+    response_model=FactoryProject,
+    summary="Get a Factory project by ID",
+    tags=["factory"],
+)
+async def get_factory_project_endpoint(project_id: str):
+    """Retrieve a saved Factory project including its requirements and approval state."""
+    try:
+        return get_project(project_id)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.put(
+    "/factory/projects/{project_id}",
+    response_model=FactoryProject,
+    summary="Update a Factory project's name or idea",
+    tags=["factory"],
+)
+async def update_factory_project_endpoint(project_id: str, payload: ProjectUpdateRequest):
+    """Update project metadata. Updating the software idea resets approval status."""
+    try:
+        return update_project_details(project_id, name=payload.name, idea=payload.idea)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/requirements/generate",
+    response_model=FactoryProject,
+    summary="Generate structured requirements draft via Requirements Analyst role",
+    tags=["factory"],
+)
+async def generate_factory_requirements_endpoint(
+    project_id: str,
+    payload: GenerateRequirementsRequest | None = Body(default=None),
+):
+    """
+    Use PyCraft's Requirements Analyst role (running on the configured Gemini model)
+    to analyze the project idea, produce structured requirements, validate them,
+    and persist them as a draft awaiting explicit user approval.
+    """
+    try:
+        project = get_project(project_id)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+    idea_to_analyze = payload.idea if (payload and payload.idea is not None) else project.idea
+
+    try:
+        draft = await generate_requirements_draft(
+            project_name=project.name,
+            project_idea=idea_to_analyze,
+        )
+    except FactoryConfigError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        )
+    except FactoryOutputError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        )
+    except FactoryUpstreamError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=str(exc),
+        )
+    except Exception as exc:
+        logger.error(f"Unexpected Requirements Analyst error for project '{project_id}': {exc}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="An unexpected error occurred while generating requirements.",
+        )
+
+    try:
+        return save_generated_requirements(
+            project_id=project_id,
+            draft=draft,
+            updated_idea=idea_to_analyze if (payload and payload.idea is not None) else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.put(
+    "/factory/projects/{project_id}/requirements",
+    response_model=FactoryProject,
+    summary="Save user edits to Factory project requirements",
+    tags=["factory"],
+)
+async def update_factory_requirements_endpoint(project_id: str, draft: RequirementsDraft):
+    """Validate and save user-edited requirements. Resets approval until explicitly approved again."""
+    try:
+        return update_project_requirements(project_id=project_id, draft=draft)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/requirements/approve",
+    response_model=FactoryProject,
+    summary="Explicitly approve Factory project requirements",
+    tags=["factory"],
+)
+async def approve_factory_requirements_endpoint(
+    project_id: str,
+    payload: ApproveRequirementsRequest = Body(default_factory=ApproveRequirementsRequest),
+):
+    """Explicitly approve validated requirements for a Factory project."""
+    try:
+        return approve_project_requirements(project_id=project_id, approved=payload.approved)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/stages/{stage_name}",
+    summary="Stage transition gate for planned future Factory stages",
+    tags=["factory"],
+)
+async def advance_factory_stage_endpoint(project_id: str, stage_name: str):
+    """
+    Enforce the Phase 1 stage gate:
+    - Blocks any later stage if requirements are not explicitly approved (HTTP 409).
+    - Reports that Design (and subsequent stages) are not implemented in Phase 1 (HTTP 501).
+    """
+    try:
+        check_next_stage_access(project_id=project_id, stage_name=stage_name)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
 
 
 if __name__ == "__main__":
