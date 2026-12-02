@@ -33,7 +33,7 @@ PyCraft/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
 │   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
-│   ├── factory.py            # Factory project persistence, Requirements Analyst role & stage gates
+│   ├── factory.py            # Factory project persistence, Requirements & Design roles, and stage gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
 │       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
@@ -47,7 +47,8 @@ PyCraft/
 │   ├── test_agent.py         # Automated test suite for agent loop & tool orchestration
 │   ├── test_delete_tool.py   # Automated test suite for safe file deletion & confirmation
 │   ├── test_interface_and_fix.py # UI contracts & workspace preview tests
-│   └── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
+│   ├── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
+│   └── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
 ├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
@@ -404,7 +405,46 @@ In **Factory Phase 1**, PyCraft adds an interactive **Software Factory** area al
 - `POST /factory/projects/{project_id}/requirements/generate` — Run the Requirements Analyst role on the project idea.
 - `PUT /factory/projects/{project_id}/requirements` — Save edited requirements draft.
 - `POST /factory/projects/{project_id}/requirements/approve` — Explicitly approve current requirements.
-- `POST /factory/projects/{project_id}/stages/{stage_name}` — Stage gate endpoint enforcing approval before later stages (returns 409 if unapproved, 501 for Design in Phase 1).
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Stage gate endpoint enforcing approval before later stages (unlocks `design` after requirements approval; returns `409` if unapproved/stale, and `501` for `coding` in Phase 2).
+
+---
+
+## Software Factory — Phase 2: Design Agent
+
+In **Factory Phase 2**, PyCraft extends the Software Factory workflow so any project with **explicitly approved requirements** can run a specialist **Design Agent** to propose an architecture, component breakdown, data flow, and ordered implementation task plan before any coding happens.
+
+### How the Design Agent Works (Specialist Role, Same Configured Model)
+- Like the Requirements Analyst, the **Design Agent** is a distinct **specialist role** powered by your same configured Google Gemini model (`GEMINI_MODEL` via the backend `google-genai` SDK) — **not a separate AI model**.
+- The Design Agent cannot run until requirements are approved (`HTTP 409 Conflict` otherwise), and it always reads from the project's **saved, approved requirements** (never an unapproved draft).
+- Outputs are strictly validated against the `DesignDraft` JSON schema (checking non-empty components, data flow, unique task IDs, non-empty acceptance criteria, and valid task dependencies) before saving.
+
+### Design Proposal Structure
+Each generated or edited Design Draft includes:
+- **Design Summary:** Concise overview of the proposed technical approach.
+- **Proposed Components & Responsibilities:** Structured component cards defining what each part does.
+- **Data Flow Between Components:** Ordered end-to-end steps showing how requests and data travel.
+- **Ordered Implementation Task List:** Step-by-step tasks, each with a stable ID (e.g. `TASK-1`), description, measurable acceptance criteria, and prerequisite task ID dependencies.
+- **Risks, Assumptions & Decisions Requiring Review:** Explicit uncertainties and choices for user sign-off.
+- **Optional Mermaid Diagram Source:** Rendered safely in a `<pre><code>` block using `textContent` (never executed or inserted as raw HTML).
+
+### Stale-Data & Explicit Approval Protections
+- **Editing Design:** Modifying and saving the design (`PUT /factory/projects/{project_id}/design`) clears any prior design approval (`design_approved: false`) and returns the design status to **Draft** until you approve again.
+- **Changing Requirements or Idea:** Editing requirements, regenerating requirements, or changing the project's software idea clears prior design approval and marks any existing design as **Stale** (`design_stale: true`, `design_status: "stale"`). A stale design cannot be approved (`HTTP 409 Conflict`) until you regenerate Design or edit and save the design after re-approving requirements.
+- **Coding Stage Remains Unavailable:** **Coding** is displayed as the next planned stage, blocked until design approval (`HTTP 409 Conflict`), and clearly marked **Not implemented in Phase 2** (`HTTP 501 Not Implemented`). Phase 2 never creates or modifies source files inside `workspace/`.
+
+### Factory Phase 2 API Endpoints
+- `POST /factory/projects/{project_id}/design/generate` — Run the Design Agent role on approved requirements and save a `draft` design.
+- `PUT /factory/projects/{project_id}/design` — Validate and save edited design proposal and implementation tasks (clears design approval).
+- `POST /factory/projects/{project_id}/design/approve` — Explicitly approve a current, non-stale design (`design_approved: true`, timestamped).
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Returns `200` for `design` once requirements are approved; requires approved non-stale design for `coding` (`409` otherwise) and returns `501` in Phase 2.
+
+### Manual Verification Steps (Browser)
+1. Start the server (`uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload`) with a valid `GEMINI_API_KEY` in `.env` and open **🏭 Factory**.
+2. Open or create a project and confirm **Generate Design** stays disabled until you click **Approve Requirements**.
+3. Click **Approve Requirements**, then click **Generate Design** to inspect the components, data flow, ordered tasks, risks, assumptions, decisions, and optional Mermaid source.
+4. Click **Edit Design**, add or update a component or task, click **Save Design Edits**, and verify the status returns to **Draft — Pending Approval**.
+5. Click **Approve Design** and refresh the page to confirm the approved design, timestamp, and locked **Coding Stage (Not implemented in Phase 2)** badge persist cleanly.
+6. Edit requirements again on that project and confirm the Design card immediately displays the **Stale** warning and blocks approval until updated.
 
 ---
 

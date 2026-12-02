@@ -98,7 +98,7 @@ class FactoryPersistenceAndStageTests(unittest.TestCase):
         self.assertEqual(created["name"], "Study Buddy")
         self.assertEqual(created["current_stage"], "requirements")
         self.assertEqual(created["next_stage"], "design")
-        self.assertEqual(created["next_stage_status"], "not_implemented_in_phase_1")
+        self.assertEqual(created["next_stage_status"], "locked_until_requirements_approved")
         self.assertEqual(created["requirements_status"], "not_generated")
         self.assertFalse(created["requirements_approved"])
         self.assertIsNone(created["requirements"])
@@ -275,10 +275,12 @@ class FactoryPersistenceAndStageTests(unittest.TestCase):
             edited_payload["problem_statement"],
         )
 
-        # 6. After approval, Design stage reports clearly that it is NOT implemented in Phase 1 (501)
+        # 6. After requirements approval, Design stage gate unlocks (200) while Coding remains blocked (409)
         gate_after = self.client.post(f"/factory/projects/{proj_id}/stages/design")
-        self.assertEqual(gate_after.status_code, 501)
-        self.assertIn("not implemented in Phase 1", gate_after.json()["detail"])
+        self.assertEqual(gate_after.status_code, 200)
+        self.assertTrue(gate_after.json()["allowed"])
+        coding_before_design = self.client.post(f"/factory/projects/{proj_id}/stages/coding")
+        self.assertEqual(coding_before_design.status_code, 409)
 
         # 7. Editing previously approved requirements resets approval to draft!
         re_edit = self.client.put(
@@ -445,7 +447,7 @@ class FactoryInterfaceAndPreservationTests(unittest.TestCase):
         js = self.client.get("/static/app.js").text
         self.assertIn("showFactoryView", js)
         self.assertIn("/factory/projects", js)
-        self.assertIn("Not implemented in Phase 1", js)
+        self.assertIn("Not implemented in Phase 2", js)
 
 
 if __name__ == "__main__":

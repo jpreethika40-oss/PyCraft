@@ -66,9 +66,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const factoryDetailName = document.getElementById("factory-detail-name");
   const factoryDetailMeta = document.getElementById("factory-detail-meta");
   const factoryReqStatusBadge = document.getElementById("factory-req-status-badge");
+  const factoryCurrentStageCard = document.getElementById("factory-current-stage-card");
   const factoryCurrentStageDesc = document.getElementById("factory-current-stage-desc");
+  const factoryNextStageCard = document.getElementById("factory-next-stage-card");
   const factoryNextStageNote = document.getElementById("factory-next-stage-note");
   const factoryAdvanceDesignBtn = document.getElementById("factory-advance-design-btn");
+  const factoryCodingStageCard = document.getElementById("factory-coding-stage-card");
+  const factoryCodingStageNote = document.getElementById("factory-coding-stage-note");
+  const factoryAdvanceCodingBtn = document.getElementById("factory-advance-coding-btn");
   const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
   const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
   const factoryDetailIdeaEditor = document.getElementById("factory-detail-idea-editor");
@@ -95,6 +100,39 @@ document.addEventListener("DOMContentLoaded", () => {
   const reqEditQuestions = document.getElementById("req-edit-questions");
   const factoryCancelEditBtn = document.getElementById("factory-cancel-edit-btn");
   const factorySaveReqBtn = document.getElementById("factory-save-req-btn");
+  const factoryDesignCard = document.getElementById("factory-design-card");
+  const factoryDesignStatusBadge = document.getElementById("factory-design-status-badge");
+  const factoryDesignMeta = document.getElementById("factory-design-meta");
+  const factoryGenerateDesignBtn = document.getElementById("factory-generate-design-btn");
+  const factoryEditDesignBtn = document.getElementById("factory-edit-design-btn");
+  const factoryApproveDesignBtn = document.getElementById("factory-approve-design-btn");
+  const factoryDesignStaleBanner = document.getElementById("factory-design-stale-banner");
+  const factoryDesignStaleText = document.getElementById("factory-design-stale-text");
+  const factoryDesignLocked = document.getElementById("factory-design-locked");
+  const factoryDesignEmpty = document.getElementById("factory-design-empty");
+  const factoryDesignView = document.getElementById("factory-design-view");
+  const designViewSummary = document.getElementById("design-view-summary");
+  const designViewComponents = document.getElementById("design-view-components");
+  const designViewDataFlow = document.getElementById("design-view-data-flow");
+  const designViewTasks = document.getElementById("design-view-tasks");
+  const designViewRisks = document.getElementById("design-view-risks");
+  const designViewAssumptions = document.getElementById("design-view-assumptions");
+  const designViewDecisions = document.getElementById("design-view-decisions");
+  const designViewMermaidBlock = document.getElementById("design-view-mermaid-block");
+  const designViewMermaid = document.getElementById("design-view-mermaid");
+  const factoryDesignEditForm = document.getElementById("factory-design-edit-form");
+  const designEditSummary = document.getElementById("design-edit-summary");
+  const designAddComponentBtn = document.getElementById("design-add-component-btn");
+  const designEditComponentsList = document.getElementById("design-edit-components-list");
+  const designEditDataFlow = document.getElementById("design-edit-data-flow");
+  const designAddTaskBtn = document.getElementById("design-add-task-btn");
+  const designEditTasksList = document.getElementById("design-edit-tasks-list");
+  const designEditRisks = document.getElementById("design-edit-risks");
+  const designEditAssumptions = document.getElementById("design-edit-assumptions");
+  const designEditDecisions = document.getElementById("design-edit-decisions");
+  const designEditMermaid = document.getElementById("design-edit-mermaid");
+  const factoryCancelDesignEditBtn = document.getElementById("factory-cancel-design-edit-btn");
+  const factorySaveDesignBtn = document.getElementById("factory-save-design-btn");
 
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
@@ -1467,7 +1505,12 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     if (factoryErrorText) factoryErrorText.textContent = msg;
-    if (factoryError) factoryError.hidden = false;
+    if (factoryError) {
+      factoryError.hidden = false;
+      if (typeof factoryError.scrollIntoView === "function") {
+        factoryError.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
   }
 
   function hideFactoryError() {
@@ -1484,13 +1527,40 @@ document.addEventListener("DOMContentLoaded", () => {
       factoryCreateSubmitBtn,
       factoryGenerateBtn,
       factoryEditReqBtn,
-      factoryApproveBtn,
       factorySaveReqBtn,
       factorySaveIdeaBtn,
+      factoryEditDesignBtn,
+      factorySaveDesignBtn,
+      designAddComponentBtn,
+      designAddTaskBtn,
     ];
     buttons.forEach((btn) => {
       if (btn) btn.disabled = busy;
     });
+    if (factoryApproveBtn) {
+      factoryApproveBtn.disabled =
+        busy ||
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements ||
+        Boolean(activeFactoryProject.requirements_approved);
+    }
+    if (factoryGenerateDesignBtn) {
+      factoryGenerateDesignBtn.disabled =
+        busy || !activeFactoryProject || !activeFactoryProject.requirements_approved;
+    }
+    if (factoryApproveDesignBtn) {
+      factoryApproveDesignBtn.disabled =
+        busy ||
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design ||
+        Boolean(activeFactoryProject.design_stale) ||
+        Boolean(activeFactoryProject.design_approved);
+    }
+    if (factoryAdvanceDesignBtn) {
+      factoryAdvanceDesignBtn.disabled =
+        busy || !activeFactoryProject || !activeFactoryProject.requirements_approved;
+    }
   }
 
   if (factorySuccessDismiss) factorySuccessDismiss.addEventListener("click", hideFactorySuccess);
@@ -1498,12 +1568,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function formatFactoryStatusLabel(statusVal) {
     if (statusVal === "approved") return "Approved";
+    if (statusVal === "stale") return "Stale — Review Required";
     if (statusVal === "draft") return "Draft — Pending Approval";
     return "Not Generated";
   }
 
   function formatShortStatusLabel(statusVal) {
     if (statusVal === "approved") return "Approved";
+    if (statusVal === "stale") return "Stale";
     if (statusVal === "draft") return "Draft";
     return "New";
   }
@@ -1551,8 +1623,12 @@ document.addEventListener("DOMContentLoaded", () => {
       nameSpan.textContent = proj.name;
 
       const statusSpan = document.createElement("span");
-      statusSpan.className = `stage-status-pill status-${(proj.requirements_status || "not_generated").replace(/_/g, "-")}`;
-      statusSpan.textContent = formatShortStatusLabel(proj.requirements_status);
+      const hasDesignState = proj.design_status && proj.design_status !== "not_generated";
+      const badgeStatus = hasDesignState ? proj.design_status : proj.requirements_status || "not_generated";
+      statusSpan.className = `stage-status-pill status-${badgeStatus.replace(/_/g, "-")}`;
+      statusSpan.textContent = hasDesignState
+        ? `Design: ${formatShortStatusLabel(proj.design_status)}`
+        : formatShortStatusLabel(proj.requirements_status);
 
       topDiv.appendChild(nameSpan);
       topDiv.appendChild(statusSpan);
@@ -1618,7 +1694,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (factoryDetailMeta) {
       let metaText = `Created ${formatIsoTimestamp(p.created_at)} • Updated ${formatIsoTimestamp(p.updated_at)}`;
       if (p.requirements_approved && p.approved_at) {
-        metaText += ` • Approved ${formatIsoTimestamp(p.approved_at)}`;
+        metaText += ` • Req Approved ${formatIsoTimestamp(p.approved_at)}`;
+      }
+      if (p.design_approved && p.design_approved_at) {
+        metaText += ` • Design Approved ${formatIsoTimestamp(p.design_approved_at)}`;
       }
       factoryDetailMeta.textContent = metaText;
     }
@@ -1629,23 +1708,73 @@ document.addEventListener("DOMContentLoaded", () => {
       factoryReqStatusBadge.textContent = formatFactoryStatusLabel(p.requirements_status);
     }
 
+    if (factoryCurrentStageCard) {
+      factoryCurrentStageCard.className = p.requirements_approved
+        ? "stage-step-card stage-complete"
+        : "stage-step-card stage-active";
+    }
+
     if (factoryCurrentStageDesc) {
       factoryCurrentStageDesc.textContent = p.requirements_approved
         ? `Role: ${p.analyst_role || "Requirements Analyst"} • Requirements Approved`
         : `Role: ${p.analyst_role || "Requirements Analyst"} • Active Stage`;
     }
 
+    if (factoryNextStageCard) {
+      if (!p.requirements_approved) {
+        factoryNextStageCard.className = "stage-step-card stage-locked";
+      } else if (p.design_approved && !p.design_stale) {
+        factoryNextStageCard.className = "stage-step-card stage-complete";
+      } else {
+        factoryNextStageCard.className = "stage-step-card stage-active";
+      }
+    }
+
     if (factoryNextStageNote) {
-      factoryNextStageNote.textContent = p.requirements_approved
-        ? "Requirements approved! Design is the next planned stage and is not implemented in Phase 1."
-        : "Approve requirements first before advancing. Design is the next planned stage and is not implemented in Phase 1.";
+      if (!p.requirements_approved) {
+        factoryNextStageNote.textContent = "Locked until requirements are explicitly approved.";
+      } else if (p.design_stale) {
+        factoryNextStageNote.textContent = `Role: ${p.design_role || "Design Agent"} • Design Stale (Update Needed)`;
+      } else if (p.design_approved) {
+        factoryNextStageNote.textContent = `Role: ${p.design_role || "Design Agent"} • Design Approved`;
+      } else if (p.design) {
+        factoryNextStageNote.textContent = `Role: ${p.design_role || "Design Agent"} • Draft Ready for Review`;
+      } else {
+        factoryNextStageNote.textContent = `Role: ${p.design_role || "Design Agent"} • Ready to Generate Design`;
+      }
     }
 
     if (factoryAdvanceDesignBtn) {
-      factoryAdvanceDesignBtn.disabled = true;
-      factoryAdvanceDesignBtn.textContent = p.requirements_approved
-        ? "Design Stage (Not implemented in Phase 1)"
-        : "Design Stage Locked";
+      factoryAdvanceDesignBtn.disabled = isFactoryBusy || !p.requirements_approved;
+      if (!p.requirements_approved) {
+        factoryAdvanceDesignBtn.className = "stage-locked-btn";
+        factoryAdvanceDesignBtn.textContent = "Design Stage Locked";
+      } else if (p.design_approved && !p.design_stale) {
+        factoryAdvanceDesignBtn.className = "stage-action-btn";
+        factoryAdvanceDesignBtn.textContent = "View Approved Design";
+      } else {
+        factoryAdvanceDesignBtn.className = "stage-action-btn";
+        factoryAdvanceDesignBtn.textContent = p.design ? "Review Design Draft" : "Open Design Stage";
+      }
+    }
+
+    if (factoryCodingStageCard) {
+      factoryCodingStageCard.className = "stage-step-card stage-locked";
+    }
+
+    if (factoryCodingStageNote) {
+      factoryCodingStageNote.textContent =
+        p.design_approved && !p.design_stale
+          ? "Design approved! Coding is the next planned stage and is not implemented in Phase 2."
+          : "Approve design first before advancing. Coding is the next planned stage and is not implemented in Phase 2.";
+    }
+
+    if (factoryAdvanceCodingBtn) {
+      factoryAdvanceCodingBtn.disabled = true;
+      factoryAdvanceCodingBtn.textContent =
+        p.design_approved && !p.design_stale
+          ? "Coding Stage (Not implemented in Phase 2)"
+          : "Coding Stage Unavailable";
     }
 
     // Idea view vs edit reset
@@ -1689,6 +1818,192 @@ document.addEventListener("DOMContentLoaded", () => {
       populateUlList(reqViewNonFunctional, req.non_functional_requirements, "None specified.");
       populateUlList(reqViewAssumptions, req.assumptions, "None listed.");
       populateUlList(reqViewQuestions, req.open_questions, "No open questions.");
+    }
+
+    renderDesignSection(p);
+  }
+
+  function renderDesignSection(p) {
+    if (factoryDesignEditForm) factoryDesignEditForm.hidden = true;
+
+    const designStatus = p.design_status || "not_generated";
+
+    if (factoryDesignStatusBadge) {
+      if (!p.requirements_approved && !p.design) {
+        factoryDesignStatusBadge.className = "stage-status-pill status-not-generated";
+        factoryDesignStatusBadge.textContent = "Locked";
+      } else {
+        factoryDesignStatusBadge.className = `stage-status-pill status-${designStatus.replace(/_/g, "-")}`;
+        factoryDesignStatusBadge.textContent = formatFactoryStatusLabel(designStatus);
+      }
+    }
+
+    if (factoryDesignMeta) {
+      const metaParts = [];
+      if (p.design_generated_at) {
+        metaParts.push(`Generated ${formatIsoTimestamp(p.design_generated_at)}`);
+      }
+      if (p.design_updated_at) {
+        metaParts.push(`Updated ${formatIsoTimestamp(p.design_updated_at)}`);
+      }
+      if (p.design_approved && p.design_approved_at) {
+        metaParts.push(`Approved ${formatIsoTimestamp(p.design_approved_at)}`);
+      }
+      if (p.design_based_on_requirements_approved_at) {
+        metaParts.push(
+          `From Req Approval ${formatIsoTimestamp(p.design_based_on_requirements_approved_at)}`
+        );
+      }
+      factoryDesignMeta.textContent = metaParts.join(" • ");
+    }
+
+    if (factoryDesignStaleBanner && factoryDesignStaleText) {
+      if (p.design_stale && p.design) {
+        factoryDesignStaleText.textContent =
+          p.design_stale_reason ||
+          "Requirements or project idea changed after this design was created. Regenerate Design or save edits after approving requirements.";
+        factoryDesignStaleBanner.hidden = false;
+      } else {
+        factoryDesignStaleText.textContent = "";
+        factoryDesignStaleBanner.hidden = true;
+      }
+    }
+
+    if (factoryGenerateDesignBtn) {
+      factoryGenerateDesignBtn.disabled = isFactoryBusy || !p.requirements_approved;
+      factoryGenerateDesignBtn.textContent = p.design ? "Regenerate Design" : "Generate Design";
+    }
+
+    if (factoryEditDesignBtn) {
+      factoryEditDesignBtn.hidden = !p.design || !p.requirements_approved;
+      factoryEditDesignBtn.disabled = isFactoryBusy;
+    }
+
+    if (factoryApproveDesignBtn) {
+      factoryApproveDesignBtn.hidden = !p.design;
+      if (p.design_approved && !p.design_stale) {
+        factoryApproveDesignBtn.textContent = "Design Approved ✓";
+        factoryApproveDesignBtn.disabled = true;
+      } else if (p.design_stale || !p.requirements_approved) {
+        factoryApproveDesignBtn.textContent = "Approve Design (Stale)";
+        factoryApproveDesignBtn.disabled = true;
+      } else {
+        factoryApproveDesignBtn.textContent = "Approve Design";
+        factoryApproveDesignBtn.disabled = isFactoryBusy;
+      }
+    }
+
+    if (!p.design) {
+      if (factoryDesignLocked) factoryDesignLocked.hidden = Boolean(p.requirements_approved);
+      if (factoryDesignEmpty) factoryDesignEmpty.hidden = !p.requirements_approved;
+      if (factoryDesignView) factoryDesignView.hidden = true;
+      return;
+    }
+
+    if (factoryDesignLocked) factoryDesignLocked.hidden = true;
+    if (factoryDesignEmpty) factoryDesignEmpty.hidden = true;
+    if (factoryDesignView) factoryDesignView.hidden = false;
+
+    const d = p.design;
+    if (designViewSummary) designViewSummary.textContent = d.design_summary || "";
+
+    if (designViewComponents) {
+      designViewComponents.innerHTML = "";
+      const components = Array.isArray(d.components) ? d.components : [];
+      if (components.length === 0) {
+        const emptyP = document.createElement("p");
+        emptyP.className = "req-list-empty";
+        emptyP.textContent = "No components specified.";
+        designViewComponents.appendChild(emptyP);
+      } else {
+        components.forEach((comp) => {
+          const card = document.createElement("div");
+          card.className = "design-component-card";
+
+          const nameDiv = document.createElement("div");
+          nameDiv.className = "design-component-name";
+          nameDiv.textContent = comp.name || "";
+
+          const respP = document.createElement("p");
+          respP.className = "design-component-resp";
+          respP.textContent = comp.responsibility || "";
+
+          card.appendChild(nameDiv);
+          card.appendChild(respP);
+          designViewComponents.appendChild(card);
+        });
+      }
+    }
+
+    populateUlList(designViewDataFlow, d.data_flow, "No data flow steps specified.");
+
+    if (designViewTasks) {
+      designViewTasks.innerHTML = "";
+      const tasks = Array.isArray(d.implementation_tasks) ? d.implementation_tasks : [];
+      if (tasks.length === 0) {
+        const li = document.createElement("li");
+        li.className = "req-list-empty";
+        li.textContent = "No implementation tasks specified.";
+        designViewTasks.appendChild(li);
+      } else {
+        tasks.forEach((task) => {
+          const li = document.createElement("li");
+          li.className = "design-task-card";
+
+          const header = document.createElement("div");
+          header.className = "design-task-header";
+
+          const idBadge = document.createElement("span");
+          idBadge.className = "design-task-id";
+          idBadge.textContent = task.id || "";
+
+          const depsSpan = document.createElement("span");
+          depsSpan.className = "design-task-deps";
+          const deps = Array.isArray(task.dependencies) ? task.dependencies : [];
+          depsSpan.textContent =
+            deps.length > 0 ? `Depends on: ${deps.join(", ")}` : "No prerequisites";
+
+          header.appendChild(idBadge);
+          header.appendChild(depsSpan);
+
+          const descP = document.createElement("p");
+          descP.className = "design-task-desc";
+          descP.textContent = task.description || "";
+
+          const criteriaLabel = document.createElement("div");
+          criteriaLabel.className = "design-task-criteria-label";
+          criteriaLabel.textContent = "Acceptance Criteria";
+
+          const criteriaList = document.createElement("ul");
+          criteriaList.className = "req-list";
+          populateUlList(criteriaList, task.acceptance_criteria, "None specified.");
+
+          li.appendChild(header);
+          li.appendChild(descP);
+          li.appendChild(criteriaLabel);
+          li.appendChild(criteriaList);
+          designViewTasks.appendChild(li);
+        });
+      }
+    }
+
+    populateUlList(designViewRisks, d.risks, "No risks identified.");
+    populateUlList(designViewAssumptions, d.assumptions, "No design assumptions listed.");
+    populateUlList(
+      designViewDecisions,
+      d.decisions_requiring_review,
+      "No pending decisions requiring review."
+    );
+
+    if (designViewMermaidBlock && designViewMermaid) {
+      const mermaidSource = typeof d.mermaid_diagram === "string" ? d.mermaid_diagram.trim() : "";
+      if (mermaidSource) {
+        designViewMermaid.textContent = mermaidSource;
+        designViewMermaidBlock.hidden = false;
+      } else {
+        designViewMermaid.textContent = "";
+        designViewMermaidBlock.hidden = true;
+      }
     }
   }
 
@@ -2131,11 +2446,432 @@ document.addEventListener("DOMContentLoaded", () => {
         renderFactoryProjectsList();
         renderActiveFactoryProject();
         showFactorySuccess(
-          `Requirements for '${activeFactoryProject.name}' have been approved and saved. Design is the next planned stage (not implemented in Phase 1).`
+          `Requirements for '${activeFactoryProject.name}' have been approved and saved. Design Stage is now unlocked.`
         );
       } catch (err) {
         console.error("Approve requirements error:", err);
         showFactoryError(err.message || "Failed to approve requirements.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Scroll cleanly to Design Proposal card from Stage 2 roadmap button
+  if (factoryAdvanceDesignBtn) {
+    factoryAdvanceDesignBtn.addEventListener("click", () => {
+      if (!activeFactoryProject || !activeFactoryProject.requirements_approved) return;
+      if (factoryDesignCard && typeof factoryDesignCard.scrollIntoView === "function") {
+        factoryDesignCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (factoryGenerateDesignBtn && !factoryGenerateDesignBtn.disabled) {
+        factoryGenerateDesignBtn.focus();
+      }
+    });
+  }
+
+  // Generate Design Proposal & Implementation Task Plan
+  if (factoryGenerateDesignBtn) {
+    factoryGenerateDesignBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || !activeFactoryProject.requirements_approved || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Design Agent is creating a design proposal and task plan from approved requirements...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/design/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Accept": "application/json",
+            },
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Design generation failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          "Design proposal and task plan generated. Review, edit if needed, and approve when ready."
+        );
+      } catch (err) {
+        console.error("Design generation error:", err);
+        showFactoryError(err.message || "Failed to generate design proposal.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  function addComponentEditorRow(name = "", responsibility = "") {
+    if (!designEditComponentsList) return;
+    const row = document.createElement("div");
+    row.className = "design-edit-row";
+
+    const top = document.createElement("div");
+    top.className = "design-edit-row-top";
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "factory-input design-comp-name-input";
+    nameInput.placeholder = "Component name (e.g. API Server)";
+    nameInput.maxLength = 200;
+    nameInput.required = true;
+    nameInput.value = name;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "viewer-nav-btn";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => {
+      row.remove();
+    });
+
+    top.appendChild(nameInput);
+    top.appendChild(removeBtn);
+
+    const respInput = document.createElement("textarea");
+    respInput.className = "factory-textarea design-comp-resp-input";
+    respInput.rows = 2;
+    respInput.placeholder = "Component responsibility";
+    respInput.maxLength = 2000;
+    respInput.required = true;
+    respInput.value = responsibility;
+
+    row.appendChild(top);
+    row.appendChild(respInput);
+    designEditComponentsList.appendChild(row);
+  }
+
+  function suggestNextTaskId() {
+    if (!designEditTasksList) return "T1";
+    const count = designEditTasksList.querySelectorAll(".design-edit-row").length;
+    return `T${count + 1}`;
+  }
+
+  function addTaskEditorRow(task = {}) {
+    if (!designEditTasksList) return;
+    const row = document.createElement("div");
+    row.className = "design-edit-row";
+
+    const top = document.createElement("div");
+    top.className = "design-edit-row-top";
+
+    const idInput = document.createElement("input");
+    idInput.type = "text";
+    idInput.className = "factory-input design-task-id-input";
+    idInput.placeholder = "Task ID (e.g. T1)";
+    idInput.maxLength = 40;
+    idInput.required = true;
+    idInput.value = task.id || suggestNextTaskId();
+
+    const depsInput = document.createElement("input");
+    depsInput.type = "text";
+    depsInput.className = "factory-input design-task-deps-input";
+    depsInput.placeholder = "Dependencies (comma-separated task IDs, optional)";
+    depsInput.value = Array.isArray(task.dependencies) ? task.dependencies.join(", ") : "";
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "viewer-nav-btn";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => {
+      row.remove();
+    });
+
+    top.appendChild(idInput);
+    top.appendChild(depsInput);
+    top.appendChild(removeBtn);
+
+    const descInput = document.createElement("input");
+    descInput.type = "text";
+    descInput.className = "factory-input design-task-desc-input";
+    descInput.placeholder = "Task description";
+    descInput.maxLength = 1500;
+    descInput.required = true;
+    descInput.value = task.description || "";
+
+    const criteriaInput = document.createElement("textarea");
+    criteriaInput.className = "factory-textarea design-task-criteria-input";
+    criteriaInput.rows = 2;
+    criteriaInput.placeholder = "Acceptance criteria (one per line)";
+    criteriaInput.required = true;
+    criteriaInput.value = Array.isArray(task.acceptance_criteria)
+      ? task.acceptance_criteria.join("\n")
+      : "";
+
+    row.appendChild(top);
+    row.appendChild(descInput);
+    row.appendChild(criteriaInput);
+    designEditTasksList.appendChild(row);
+  }
+
+  function parseDesignFormPayload() {
+    const designSummary = designEditSummary ? designEditSummary.value.trim() : "";
+    if (!designSummary) {
+      throw new Error("Design summary cannot be empty.");
+    }
+
+    const components = [];
+    if (designEditComponentsList) {
+      const compRows = designEditComponentsList.querySelectorAll(".design-edit-row");
+      compRows.forEach((row) => {
+        const nameEl = row.querySelector(".design-comp-name-input");
+        const respEl = row.querySelector(".design-comp-resp-input");
+        const name = nameEl ? nameEl.value.trim() : "";
+        const responsibility = respEl ? respEl.value.trim() : "";
+        if (!name || !responsibility) {
+          throw new Error("Each component must include both a name and a responsibility.");
+        }
+        components.push({ name, responsibility });
+      });
+    }
+    if (components.length === 0) {
+      throw new Error("Please include at least one proposed component.");
+    }
+
+    const dataFlow = parseTextareaLines(designEditDataFlow);
+    if (dataFlow.length === 0) {
+      throw new Error("Please include at least one data flow step.");
+    }
+
+    const tasks = [];
+    if (designEditTasksList) {
+      const taskRows = designEditTasksList.querySelectorAll(".design-edit-row");
+      taskRows.forEach((row) => {
+        const idEl = row.querySelector(".design-task-id-input");
+        const depsEl = row.querySelector(".design-task-deps-input");
+        const descEl = row.querySelector(".design-task-desc-input");
+        const criteriaEl = row.querySelector(".design-task-criteria-input");
+
+        const id = idEl ? idEl.value.trim() : "";
+        const description = descEl ? descEl.value.trim() : "";
+        const acceptanceCriteria = parseTextareaLines(criteriaEl);
+        const rawDeps = depsEl ? depsEl.value : "";
+        const dependencies = rawDeps
+          .split(",")
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0);
+
+        if (!id || !description) {
+          throw new Error("Each implementation task must have a non-empty ID and description.");
+        }
+        if (acceptanceCriteria.length === 0) {
+          throw new Error(`Task '${id}' must include at least one acceptance criterion.`);
+        }
+        tasks.push({
+          id,
+          description,
+          acceptance_criteria: acceptanceCriteria,
+          dependencies,
+        });
+      });
+    }
+    if (tasks.length === 0) {
+      throw new Error("Please include at least one implementation task.");
+    }
+
+    const mermaidRaw = designEditMermaid ? designEditMermaid.value.trim() : "";
+
+    return {
+      design_summary: designSummary,
+      components,
+      data_flow: dataFlow,
+      implementation_tasks: tasks,
+      risks: parseTextareaLines(designEditRisks),
+      assumptions: parseTextareaLines(designEditAssumptions),
+      decisions_requiring_review: parseTextareaLines(designEditDecisions),
+      mermaid_diagram: mermaidRaw || null,
+    };
+  }
+
+  if (designAddComponentBtn) {
+    designAddComponentBtn.addEventListener("click", () => {
+      addComponentEditorRow("", "");
+    });
+  }
+
+  if (designAddTaskBtn) {
+    designAddTaskBtn.addEventListener("click", () => {
+      addTaskEditorRow({});
+    });
+  }
+
+  if (factoryEditDesignBtn) {
+    factoryEditDesignBtn.addEventListener("click", () => {
+      if (!activeFactoryProject || !activeFactoryProject.design) return;
+      hideFactoryError();
+      hideFactorySuccess();
+
+      const d = activeFactoryProject.design;
+      if (designEditSummary) designEditSummary.value = d.design_summary || "";
+
+      if (designEditComponentsList) {
+        designEditComponentsList.innerHTML = "";
+        const comps = Array.isArray(d.components) ? d.components : [];
+        if (comps.length === 0) {
+          addComponentEditorRow("", "");
+        } else {
+          comps.forEach((comp) => addComponentEditorRow(comp.name || "", comp.responsibility || ""));
+        }
+      }
+
+      if (designEditDataFlow) designEditDataFlow.value = (d.data_flow || []).join("\n");
+
+      if (designEditTasksList) {
+        designEditTasksList.innerHTML = "";
+        const tasks = Array.isArray(d.implementation_tasks) ? d.implementation_tasks : [];
+        if (tasks.length === 0) {
+          addTaskEditorRow({ id: "T1" });
+        } else {
+          tasks.forEach((task) => addTaskEditorRow(task));
+        }
+      }
+
+      if (designEditRisks) designEditRisks.value = (d.risks || []).join("\n");
+      if (designEditAssumptions) designEditAssumptions.value = (d.assumptions || []).join("\n");
+      if (designEditDecisions) {
+        designEditDecisions.value = (d.decisions_requiring_review || []).join("\n");
+      }
+      if (designEditMermaid) designEditMermaid.value = d.mermaid_diagram || "";
+
+      if (factoryDesignView) factoryDesignView.hidden = true;
+      if (factoryEditDesignBtn) factoryEditDesignBtn.hidden = true;
+      if (factoryApproveDesignBtn) factoryApproveDesignBtn.hidden = true;
+      if (factoryDesignEditForm) factoryDesignEditForm.hidden = false;
+      if (designEditSummary) designEditSummary.focus();
+    });
+  }
+
+  if (factoryCancelDesignEditBtn) {
+    factoryCancelDesignEditBtn.addEventListener("click", () => {
+      if (factoryDesignEditForm) factoryDesignEditForm.hidden = true;
+      renderActiveFactoryProject();
+    });
+  }
+
+  if (factoryDesignEditForm) {
+    factoryDesignEditForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!activeFactoryProject || isFactoryBusy) return;
+
+      let payload;
+      try {
+        payload = parseDesignFormPayload();
+      } catch (validationErr) {
+        showFactoryError(validationErr.message || "Please complete all required design fields.");
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Saving design edits...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/design`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to save design edits (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          "Design updated and saved as draft. Click 'Approve Design' when ready to approve."
+        );
+      } catch (err) {
+        console.error("Save edited design error:", err);
+        showFactoryError(err.message || "Failed to save edited design.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Explicitly Approve Design
+  if (factoryApproveDesignBtn) {
+    factoryApproveDesignBtn.addEventListener("click", async () => {
+      if (
+        !activeFactoryProject ||
+        !activeFactoryProject.design ||
+        !activeFactoryProject.requirements_approved ||
+        activeFactoryProject.design_stale ||
+        isFactoryBusy
+      ) {
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Recording explicit design approval...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/design/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ approved: true }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to approve design (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Design for '${activeFactoryProject.name}' has been approved and saved. Coding is the next planned stage (not implemented in Phase 2).`
+        );
+      } catch (err) {
+        console.error("Approve design error:", err);
+        showFactoryError(err.message || "Failed to approve design.");
       } finally {
         hideFactoryLoading();
         setFactoryControlsBusy(false);
@@ -2202,6 +2938,8 @@ document.addEventListener("DOMContentLoaded", () => {
     loadWorkspaceFiles,
     loadFactoryProjects,
     openFactoryProject,
+    renderDesignSection,
+    parseDesignFormPayload,
     viewWorkspaceFile,
     backToFileListView,
     getCurrentSelectedFile: () => currentSelectedFile,

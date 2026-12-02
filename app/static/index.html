@@ -1,20 +1,25 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PyCraft</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
+
 <body>
   <div class="app-container">
     <!-- Top Application Menu Bar -->
     <header class="app-header">
       <div class="header-left">
         <!-- ☰ Sidebar Menu Button -->
-        <button type="button" id="sidebar-toggle-btn" class="icon-nav-btn" title="Toggle Sidebar (Chats & Workspace)" aria-label="Toggle Sidebar" aria-expanded="false">
+        <button type="button" id="sidebar-toggle-btn" class="icon-nav-btn" title="Toggle Sidebar (Chats & Workspace)"
+          aria-label="Toggle Sidebar" aria-expanded="false">
           <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true">
-            <path fill-rule="evenodd" d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z" clip-rule="evenodd"/>
+            <path fill-rule="evenodd"
+              d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+              clip-rule="evenodd" />
           </svg>
         </button>
 
@@ -25,7 +30,8 @@
           <ul class="menu-bar-list" role="menubar">
             <!-- File Menu -->
             <li class="menu-item" role="none">
-              <button type="button" class="menu-trigger-btn" id="menu-file-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <button type="button" class="menu-trigger-btn" id="menu-file-trigger" role="menuitem" aria-haspopup="true"
+                aria-expanded="false">
                 File
               </button>
               <div class="dropdown-menu" id="menu-file-dropdown" role="menu" aria-labelledby="menu-file-trigger" hidden>
@@ -40,7 +46,8 @@
 
             <!-- Edit Menu -->
             <li class="menu-item" role="none">
-              <button type="button" class="menu-trigger-btn" id="menu-edit-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <button type="button" class="menu-trigger-btn" id="menu-edit-trigger" role="menuitem" aria-haspopup="true"
+                aria-expanded="false">
                 Edit
               </button>
               <div class="dropdown-menu" id="menu-edit-dropdown" role="menu" aria-labelledby="menu-edit-trigger" hidden>
@@ -48,7 +55,8 @@
                   <span class="action-icon">📋</span> Copy Last Response
                 </button>
                 <div class="menu-divider" role="separator"></div>
-                <button type="button" class="dropdown-action-btn danger-action" id="action-edit-clear-chat" role="menuitem">
+                <button type="button" class="dropdown-action-btn danger-action" id="action-edit-clear-chat"
+                  role="menuitem">
                   <span class="action-icon">🧹</span> Clear Current Chat...
                 </button>
               </div>
@@ -56,7 +64,8 @@
 
             <!-- View Menu -->
             <li class="menu-item" role="none">
-              <button type="button" class="menu-trigger-btn" id="menu-view-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <button type="button" class="menu-trigger-btn" id="menu-view-trigger" role="menuitem" aria-haspopup="true"
+                aria-expanded="false">
                 View
               </button>
               <div class="dropdown-menu" id="menu-view-dropdown" role="menu" aria-labelledby="menu-view-trigger" hidden>
@@ -78,7 +87,8 @@
 
             <!-- Help Menu -->
             <li class="menu-item" role="none">
-              <button type="button" class="menu-trigger-btn" id="menu-help-trigger" role="menuitem" aria-haspopup="true" aria-expanded="false">
+              <button type="button" class="menu-trigger-btn" id="menu-help-trigger" role="menuitem" aria-haspopup="true"
+                aria-expanded="false">
                 Help
               </button>
               <div class="dropdown-menu" id="menu-help-dropdown" role="menu" aria-labelledby="menu-help-trigger" hidden>
@@ -99,17 +109,20 @@
         <span id="active-chat-title-badge" class="active-chat-title-badge" title="Active conversation">New Chat</span>
 
         <!-- Factory Entry Point -->
-        <button type="button" id="header-factory-btn" class="header-action-btn" title="Open Software Factory" aria-label="Open Software Factory">
+        <button type="button" id="header-factory-btn" class="header-action-btn" title="Open Software Factory"
+          aria-label="Open Software Factory">
           🏭 Factory
         </button>
 
         <!-- Theme Toggle Switch Button -->
-        <button type="button" id="theme-toggle-btn" class="icon-nav-btn" title="Switch Theme (Dark / Light)" aria-label="Toggle Dark and Light theme">
+        <button type="button" id="theme-toggle-btn" class="icon-nav-btn" title="Switch Theme (Dark / Light)"
+          aria-label="Toggle Dark and Light theme">
           <span id="theme-icon" aria-hidden="true">☀️</span>
         </button>
 
         <!-- New Chat Quick Action -->
-        <button type="button" id="header-new-chat-btn" class="header-action-btn" title="Start a fresh conversation" aria-label="New Chat">
+        <button type="button" id="header-new-chat-btn" class="header-action-btn" title="Start a fresh conversation"
+          aria-label="New Chat">
           + New Chat
         </button>
       </div>
@@ -130,10 +143,12 @@
             <h2 class="sidebar-heading">Conversations</h2>
           </div>
           <div class="sidebar-header-actions">
-            <button type="button" id="sidebar-new-chat-btn" class="sidebar-action-btn" title="Create new chat" aria-label="New Chat">
+            <button type="button" id="sidebar-new-chat-btn" class="sidebar-action-btn" title="Create new chat"
+              aria-label="New Chat">
               + New
             </button>
-            <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" title="Close sidebar" aria-label="Close sidebar">
+            <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" title="Close sidebar"
+              aria-label="Close sidebar">
               &times;
             </button>
           </div>
@@ -149,14 +164,16 @@
 
         <!-- Sidebar Footer: Factory & Workspace Controls -->
         <div class="sidebar-footer">
-          <button type="button" id="sidebar-factory-btn" class="sidebar-footer-btn factory-toggle-btn" title="Open Software Factory">
+          <button type="button" id="sidebar-factory-btn" class="sidebar-footer-btn factory-toggle-btn"
+            title="Open Software Factory">
             <span aria-hidden="true">🏭</span>
             <span class="footer-btn-label">Software Factory</span>
             <span id="sidebar-factory-badge" class="sidebar-badge" hidden>0</span>
           </button>
-          <button type="button" id="sidebar-workspace-btn" class="sidebar-footer-btn workspace-toggle-btn" title="Open Workspace file browser">
+          <button type="button" id="sidebar-workspace-btn" class="sidebar-footer-btn workspace-toggle-btn"
+            title="Open Workspace file browser">
             <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-              <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+              <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
             </svg>
             <span class="footer-btn-label">Workspace Files</span>
             <span id="sidebar-workspace-badge" class="sidebar-badge" hidden>0</span>
@@ -176,21 +193,25 @@
             <!-- Empty State / Welcome (When conversation is new) -->
             <div id="empty-state" class="empty-state">
               <h2 class="empty-title">How can I help you today?</h2>
-              <p class="empty-desc">Ask anything &mdash; from coding and debugging to file operations, architecture, and general knowledge.</p>
+              <p class="empty-desc">Ask anything &mdash; from coding and debugging to file operations, architecture, and
+                general knowledge.</p>
               <div class="suggestions-grid">
                 <button type="button" class="suggestion-card" data-prompt="What files are in my workspace?">
                   <span class="suggestion-topic">Workspace</span>
                   <span class="suggestion-text">List files in my workspace</span>
                 </button>
-                <button type="button" class="suggestion-card" data-prompt="Write a Python function to check for palindromes.">
+                <button type="button" class="suggestion-card"
+                  data-prompt="Write a Python function to check for palindromes.">
                   <span class="suggestion-topic">Python</span>
                   <span class="suggestion-text">Palindrome checker function</span>
                 </button>
-                <button type="button" class="suggestion-card" data-prompt="Explain the difference between a process and a thread.">
+                <button type="button" class="suggestion-card"
+                  data-prompt="Explain the difference between a process and a thread.">
                   <span class="suggestion-topic">Concepts</span>
                   <span class="suggestion-text">Process vs. thread comparison</span>
                 </button>
-                <button type="button" class="suggestion-card" data-prompt="How do database indexes speed up SQL queries?">
+                <button type="button" class="suggestion-card"
+                  data-prompt="How do database indexes speed up SQL queries?">
                   <span class="suggestion-topic">SQL</span>
                   <span class="suggestion-text">How indexes optimize queries</span>
                 </button>
@@ -207,17 +228,13 @@
           <footer class="chat-footer">
             <form id="chat-form" class="chat-form">
               <div class="composer-box">
-                <textarea
-                  id="message-input"
-                  class="message-input"
-                  rows="1"
-                  placeholder="Send a message..."
-                  aria-label="Message input"
-                  required
-                ></textarea>
+                <textarea id="message-input" class="message-input" rows="1" placeholder="Send a message..."
+                  aria-label="Message input" required></textarea>
                 <button type="submit" id="send-button" class="send-button" aria-label="Send message">
-                  <svg class="send-icon" viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true">
-                    <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"/>
+                  <svg class="send-icon" viewBox="0 0 20 20" fill="currentColor" width="18" height="18"
+                    aria-hidden="true">
+                    <path
+                      d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
                   </svg>
                 </button>
               </div>
@@ -232,18 +249,22 @@
             <div class="workspace-panel-header">
               <div class="workspace-title-group">
                 <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true">
-                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z"/>
+                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
                 </svg>
                 <h2 class="workspace-panel-title">Workspace Files</h2>
                 <span id="workspace-count-badge" class="workspace-count-badge">0 files</span>
               </div>
               <div class="workspace-header-actions">
-                <button type="button" id="workspace-refresh-btn" class="icon-nav-btn" title="Refresh files" aria-label="Refresh workspace files">
+                <button type="button" id="workspace-refresh-btn" class="icon-nav-btn" title="Refresh files"
+                  aria-label="Refresh workspace files">
                   <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z" clip-rule="evenodd"/>
+                    <path fill-rule="evenodd"
+                      d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z"
+                      clip-rule="evenodd" />
                   </svg>
                 </button>
-                <button type="button" id="workspace-close-btn" class="workspace-return-btn" title="Close workspace and return to chat" aria-label="Return to chat">
+                <button type="button" id="workspace-close-btn" class="workspace-return-btn"
+                  title="Close workspace and return to chat" aria-label="Return to chat">
                   &times; Close
                 </button>
               </div>
@@ -278,10 +299,12 @@
                     <button type="button" id="viewer-back-btn" class="viewer-nav-btn" aria-label="Back to file list">
                       &larr; File List
                     </button>
-                    <button type="button" id="viewer-close-btn" class="viewer-nav-btn" aria-label="Close preview and return to chat">
+                    <button type="button" id="viewer-close-btn" class="viewer-nav-btn"
+                      aria-label="Close preview and return to chat">
                       &times; Close Preview
                     </button>
-                    <button type="button" id="viewer-delete-btn" class="viewer-nav-btn danger-nav-btn" title="Delete this file" aria-label="Delete file">
+                    <button type="button" id="viewer-delete-btn" class="viewer-nav-btn danger-nav-btn"
+                      title="Delete this file" aria-label="Delete file">
                       🗑️ Delete file
                     </button>
                   </div>
@@ -325,12 +348,16 @@
                 <button type="button" id="factory-new-project-btn" class="factory-primary-btn">
                   + New Project
                 </button>
-                <button type="button" id="factory-refresh-btn" class="icon-nav-btn" title="Refresh projects" aria-label="Refresh Factory projects">
+                <button type="button" id="factory-refresh-btn" class="icon-nav-btn" title="Refresh projects"
+                  aria-label="Refresh Factory projects">
                   <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-                    <path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z" clip-rule="evenodd"/>
+                    <path fill-rule="evenodd"
+                      d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z"
+                      clip-rule="evenodd" />
                   </svg>
                 </button>
-                <button type="button" id="factory-close-btn" class="workspace-return-btn" title="Return to chat" aria-label="Return to chat">
+                <button type="button" id="factory-close-btn" class="workspace-return-btn" title="Return to chat"
+                  aria-label="Return to chat">
                   &times; Back to Chat
                 </button>
               </div>
@@ -344,12 +371,14 @@
 
             <div id="factory-success" class="factory-status-box success-box" role="status" hidden>
               <span id="factory-success-text" class="status-success-text"></span>
-              <button type="button" id="factory-success-dismiss" class="dismiss-btn" aria-label="Dismiss message">&times;</button>
+              <button type="button" id="factory-success-dismiss" class="dismiss-btn"
+                aria-label="Dismiss message">&times;</button>
             </div>
 
             <div id="factory-error" class="factory-status-box error-box" role="alert" hidden>
               <span id="factory-error-text" class="status-error-text"></span>
-              <button type="button" id="factory-error-dismiss" class="dismiss-btn" aria-label="Dismiss error">&times;</button>
+              <button type="button" id="factory-error-dismiss" class="dismiss-btn"
+                aria-label="Dismiss error">&times;</button>
             </div>
 
             <!-- Two-Pane Factory Body -->
@@ -390,29 +419,20 @@
                   <form id="factory-create-form" class="factory-form">
                     <div class="factory-form-group">
                       <label for="factory-name-input" class="factory-label">Project Name</label>
-                      <input
-                        type="text"
-                        id="factory-name-input"
-                        class="factory-input"
-                        maxlength="120"
-                        placeholder="e.g., Personal Budget Tracker"
-                        required
-                      />
+                      <input type="text" id="factory-name-input" class="factory-input" maxlength="120"
+                        placeholder="e.g., Personal Budget Tracker" required />
                     </div>
                     <div class="factory-form-group">
                       <label for="factory-idea-input" class="factory-label">Software Idea</label>
-                      <textarea
-                        id="factory-idea-input"
-                        class="factory-textarea"
-                        rows="5"
-                        maxlength="10000"
+                      <textarea id="factory-idea-input" class="factory-textarea" rows="5" maxlength="10000"
                         placeholder="Describe what you want to build, who will use it, and what key problems it should solve..."
-                        required
-                      ></textarea>
+                        required></textarea>
                     </div>
                     <div class="factory-form-actions">
-                      <button type="button" id="factory-create-cancel-btn" class="modal-btn secondary-btn">Cancel</button>
-                      <button type="submit" id="factory-create-submit-btn" class="factory-primary-btn">Create Project</button>
+                      <button type="button" id="factory-create-cancel-btn"
+                        class="modal-btn secondary-btn">Cancel</button>
+                      <button type="submit" id="factory-create-submit-btn" class="factory-primary-btn">Create
+                        Project</button>
                     </div>
                   </form>
                 </div>
@@ -426,26 +446,39 @@
                         <h3 id="factory-detail-name" class="factory-detail-name">Project Name</h3>
                         <p id="factory-detail-meta" class="factory-detail-meta"></p>
                       </div>
-                      <span id="factory-req-status-badge" class="stage-status-pill status-not-generated">Not Generated</span>
+                      <span id="factory-req-status-badge" class="stage-status-pill status-not-generated">Not
+                        Generated</span>
                     </div>
 
                     <!-- Stage Pipeline Progress -->
                     <div class="factory-stages-row" aria-label="Project Stage Progress">
                       <div id="factory-current-stage-card" class="stage-step-card stage-active">
                         <div class="stage-step-header">
-                          <span class="stage-step-label">Current Stage</span>
+                          <span class="stage-step-label">Stage 1</span>
                           <span class="stage-step-name">1. Requirements</span>
                         </div>
                         <p id="factory-current-stage-desc" class="stage-step-desc">Role: Requirements Analyst</p>
                       </div>
                       <div id="factory-next-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
-                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-label">Stage 2</span>
                           <span class="stage-step-name">2. Design</span>
                         </div>
-                        <p id="factory-next-stage-note" class="stage-step-desc">Locked until requirements are approved (not implemented yet).</p>
+                        <p id="factory-next-stage-note" class="stage-step-desc">Locked until requirements are approved.
+                        </p>
                         <button type="button" id="factory-advance-design-btn" class="stage-locked-btn" disabled>
-                          Design Stage Unavailable
+                          Design Stage Locked
+                        </button>
+                      </div>
+                      <div id="factory-coding-stage-card" class="stage-step-card stage-locked">
+                        <div class="stage-step-header">
+                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-name">3. Coding</span>
+                        </div>
+                        <p id="factory-coding-stage-note" class="stage-step-desc">Locked until design is approved (not
+                          implemented yet).</p>
+                        <button type="button" id="factory-advance-coding-btn" class="stage-locked-btn" disabled>
+                          Coding Stage Unavailable
                         </button>
                       </div>
                     </div>
@@ -458,10 +491,13 @@
                       </div>
                       <p id="factory-detail-idea-text" class="factory-idea-text"></p>
                       <div id="factory-detail-idea-editor" class="factory-idea-editor" hidden>
-                        <textarea id="factory-detail-idea-input" class="factory-textarea" rows="4" maxlength="10000"></textarea>
+                        <textarea id="factory-detail-idea-input" class="factory-textarea" rows="4"
+                          maxlength="10000"></textarea>
                         <div class="factory-form-actions">
-                          <button type="button" id="factory-cancel-idea-btn" class="modal-btn secondary-btn">Cancel</button>
-                          <button type="button" id="factory-save-idea-btn" class="factory-primary-btn">Save Idea</button>
+                          <button type="button" id="factory-cancel-idea-btn"
+                            class="modal-btn secondary-btn">Cancel</button>
+                          <button type="button" id="factory-save-idea-btn" class="factory-primary-btn">Save
+                            Idea</button>
                         </div>
                       </div>
                     </div>
@@ -473,7 +509,8 @@
                       <div>
                         <h3 class="factory-section-heading">Requirements Specification</h3>
                         <p class="factory-role-note">
-                          Prepared by the <strong>Requirements Analyst</strong> specialist role using your configured model (not a separate AI model).
+                          Prepared by the <strong>Requirements Analyst</strong> specialist role using your configured
+                          model (not a separate AI model).
                         </p>
                       </div>
                       <div class="factory-req-actions">
@@ -492,7 +529,8 @@
                     <!-- Empty Requirements State -->
                     <div id="factory-req-empty" class="factory-req-empty">
                       <p>No requirements draft generated yet.</p>
-                      <p class="factory-empty-hint">Click <strong>Generate Requirements Draft</strong> above to analyze your software idea.</p>
+                      <p class="factory-empty-hint">Click <strong>Generate Requirements Draft</strong> above to analyze
+                        your software idea.</p>
                     </div>
 
                     <!-- Requirements Read-Only Structured View -->
@@ -527,7 +565,8 @@
 
                     <!-- Requirements Structured Editor -->
                     <form id="factory-req-edit-form" class="factory-req-edit-form" hidden>
-                      <p class="factory-edit-hint">Edit the requirements below. Each line in list sections becomes one item. Saving edits marks the draft as unapproved until you review and approve again.</p>
+                      <p class="factory-edit-hint">Edit the requirements below. Each line in list sections becomes one
+                        item. Saving edits marks the draft as unapproved until you review and approve again.</p>
 
                       <div class="factory-form-group">
                         <label for="req-edit-problem" class="factory-label">Problem Statement</label>
@@ -540,11 +579,13 @@
                           <textarea id="req-edit-users" class="factory-textarea" rows="4" required></textarea>
                         </div>
                         <div class="factory-form-group">
-                          <label for="req-edit-functional" class="factory-label">Functional Requirements (one per line)</label>
+                          <label for="req-edit-functional" class="factory-label">Functional Requirements (one per
+                            line)</label>
                           <textarea id="req-edit-functional" class="factory-textarea" rows="5" required></textarea>
                         </div>
                         <div class="factory-form-group">
-                          <label for="req-edit-nonfunctional" class="factory-label">Non-Functional Requirements (one per line)</label>
+                          <label for="req-edit-nonfunctional" class="factory-label">Non-Functional Requirements (one per
+                            line)</label>
                           <textarea id="req-edit-nonfunctional" class="factory-textarea" rows="4"></textarea>
                         </div>
                         <div class="factory-form-group">
@@ -559,8 +600,166 @@
                       </div>
 
                       <div class="factory-form-actions">
-                        <button type="button" id="factory-cancel-edit-btn" class="modal-btn secondary-btn">Cancel</button>
+                        <button type="button" id="factory-cancel-edit-btn"
+                          class="modal-btn secondary-btn">Cancel</button>
                         <button type="submit" id="factory-save-req-btn" class="factory-primary-btn">Save Edits</button>
+                      </div>
+                    </form>
+                  </div>
+
+                  <!-- Design Agent & Proposal Card -->
+                  <div id="factory-design-card" class="factory-card">
+                    <div class="factory-req-toolbar">
+                      <div>
+                        <div class="factory-design-heading-row">
+                          <h3 class="factory-section-heading">Design Proposal &amp; Implementation Plan</h3>
+                          <span id="factory-design-status-badge"
+                            class="stage-status-pill status-not-generated">Locked</span>
+                        </div>
+                        <p id="factory-design-meta" class="factory-detail-meta"></p>
+                        <p class="factory-role-note">
+                          Prepared by the <strong>Design Agent</strong> specialist role using your configured model (not
+                          a separate AI model), strictly from approved requirements.
+                        </p>
+                      </div>
+                      <div class="factory-req-actions">
+                        <button type="button" id="factory-generate-design-btn" class="factory-primary-btn" disabled>
+                          Generate Design
+                        </button>
+                        <button type="button" id="factory-edit-design-btn" class="viewer-nav-btn" hidden>
+                          Edit Design
+                        </button>
+                        <button type="button" id="factory-approve-design-btn" class="factory-approve-btn" hidden>
+                          Approve Design
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Stale Design Warning Banner -->
+                    <div id="factory-design-stale-banner" class="factory-stale-banner" role="alert" hidden>
+                      <strong>Design Out of Date (Stale):</strong>
+                      <span id="factory-design-stale-text"></span>
+                    </div>
+
+                    <!-- Locked State (Requirements not approved yet) -->
+                    <div id="factory-design-locked" class="factory-req-empty">
+                      <p>Design stage is locked.</p>
+                      <p class="factory-empty-hint">Explicitly approve your requirements above to unlock
+                        <strong>Generate Design</strong>.</p>
+                    </div>
+
+                    <!-- Empty Design State (Unlocked, no draft yet) -->
+                    <div id="factory-design-empty" class="factory-req-empty" hidden>
+                      <p>No design draft generated yet.</p>
+                      <p class="factory-empty-hint">Click <strong>Generate Design</strong> above to create a component
+                        architecture and ordered task plan from your approved requirements.</p>
+                    </div>
+
+                    <!-- Design Read-Only Structured View -->
+                    <div id="factory-design-view" class="factory-req-view" hidden>
+                      <div class="req-block">
+                        <h4>Design Summary</h4>
+                        <p id="design-view-summary" class="req-paragraph"></p>
+                      </div>
+
+                      <div class="req-block">
+                        <h4>Proposed Components &amp; Responsibilities</h4>
+                        <div id="design-view-components" class="design-components-grid"></div>
+                      </div>
+
+                      <div class="req-block">
+                        <h4>Data Flow Between Components</h4>
+                        <ol id="design-view-data-flow" class="design-ordered-list"></ol>
+                      </div>
+
+                      <div class="req-block">
+                        <h4>Ordered Implementation Task Plan</h4>
+                        <ol id="design-view-tasks" class="design-tasks-list"></ol>
+                      </div>
+
+                      <div class="req-grid">
+                        <div class="req-block">
+                          <h4>Risks</h4>
+                          <ul id="design-view-risks" class="req-list"></ul>
+                        </div>
+                        <div class="req-block">
+                          <h4>Design Assumptions</h4>
+                          <ul id="design-view-assumptions" class="req-list"></ul>
+                        </div>
+                        <div class="req-block">
+                          <h4>Decisions Requiring Review</h4>
+                          <ul id="design-view-decisions" class="req-list"></ul>
+                        </div>
+                      </div>
+
+                      <div id="design-view-mermaid-block" class="req-block" hidden>
+                        <h4>Architecture Diagram Source (Mermaid)</h4>
+                        <pre
+                          class="viewer-pre design-mermaid-pre"><code id="design-view-mermaid" class="viewer-code"></code></pre>
+                      </div>
+                    </div>
+
+                    <!-- Design Structured Editor -->
+                    <form id="factory-design-edit-form" class="factory-req-edit-form" hidden>
+                      <p class="factory-edit-hint">Edit the design proposal and task plan below. Saving edits clears
+                        approval until you review and approve the design again.</p>
+
+                      <div class="factory-form-group">
+                        <label for="design-edit-summary" class="factory-label">Design Summary</label>
+                        <textarea id="design-edit-summary" class="factory-textarea" rows="3" required></textarea>
+                      </div>
+
+                      <div class="factory-form-group">
+                        <div class="design-editor-section-header">
+                          <label class="factory-label">Proposed Components</label>
+                          <button type="button" id="design-add-component-btn" class="viewer-nav-btn">+ Add
+                            Component</button>
+                        </div>
+                        <div id="design-edit-components-list" class="design-edit-list"></div>
+                      </div>
+
+                      <div class="factory-form-group">
+                        <label for="design-edit-data-flow" class="factory-label">Data Flow Steps (one step per
+                          line)</label>
+                        <textarea id="design-edit-data-flow" class="factory-textarea" rows="4" required></textarea>
+                      </div>
+
+                      <div class="factory-form-group">
+                        <div class="design-editor-section-header">
+                          <label class="factory-label">Implementation Tasks (ordered)</label>
+                          <button type="button" id="design-add-task-btn" class="viewer-nav-btn">+ Add Task</button>
+                        </div>
+                        <div id="design-edit-tasks-list" class="design-edit-list"></div>
+                      </div>
+
+                      <div class="req-edit-grid">
+                        <div class="factory-form-group">
+                          <label for="design-edit-risks" class="factory-label">Risks (one per line)</label>
+                          <textarea id="design-edit-risks" class="factory-textarea" rows="4"></textarea>
+                        </div>
+                        <div class="factory-form-group">
+                          <label for="design-edit-assumptions" class="factory-label">Assumptions (one per line)</label>
+                          <textarea id="design-edit-assumptions" class="factory-textarea" rows="4"></textarea>
+                        </div>
+                        <div class="factory-form-group">
+                          <label for="design-edit-decisions" class="factory-label">Decisions Requiring Review (one per
+                            line)</label>
+                          <textarea id="design-edit-decisions" class="factory-textarea" rows="4"></textarea>
+                        </div>
+                      </div>
+
+                      <div class="factory-form-group">
+                        <label for="design-edit-mermaid" class="factory-label">Optional Mermaid Diagram Source
+                          (displayed safely as code)</label>
+                        <textarea id="design-edit-mermaid" class="factory-textarea factory-mono-textarea" rows="5"
+                          placeholder="flowchart TD&#10;  UI[Browser UI] --> API[Backend API]"></textarea>
+                      </div>
+
+                      <div class="factory-form-actions">
+                        <button type="button" id="factory-cancel-design-edit-btn"
+                          class="modal-btn secondary-btn">Cancel</button>
+                        <button type="submit" id="factory-save-design-btn" class="factory-primary-btn">Save Design
+                          Edits</button>
                       </div>
                     </form>
                   </div>
@@ -590,4 +789,5 @@
 
   <script src="/static/app.js"></script>
 </body>
+
 </html>
