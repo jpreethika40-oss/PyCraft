@@ -77,6 +77,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const factoryTestingStageCard = document.getElementById("factory-testing-stage-card");
   const factoryTestingStageNote = document.getElementById("factory-testing-stage-note");
   const factoryAdvanceTestingBtn = document.getElementById("factory-advance-testing-btn");
+  const factoryDebuggingStageCard = document.getElementById("factory-debugging-stage-card");
+  const factoryDebuggingStageNote = document.getElementById("factory-debugging-stage-note");
+  const factoryAdvanceDebuggingBtn = document.getElementById("factory-advance-debugging-btn");
   const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
   const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
   const factoryDetailIdeaEditor = document.getElementById("factory-detail-idea-editor");
@@ -164,6 +167,64 @@ document.addEventListener("DOMContentLoaded", () => {
   const codingProposalFilesList = document.getElementById("coding-proposal-files-list");
   const codingProposalNotesBlock = document.getElementById("coding-proposal-notes-block");
   const codingProposalNotes = document.getElementById("coding-proposal-notes");
+  const factoryTestingCard = document.getElementById("factory-testing-card");
+  const factoryTestingStatusBadge = document.getElementById("factory-testing-status-badge");
+  const factoryTestingMeta = document.getElementById("factory-testing-meta");
+  const factoryGenerateTestPlanBtn = document.getElementById("factory-generate-test-plan-btn");
+  const factoryTestingStaleBanner = document.getElementById("factory-testing-stale-banner");
+  const factoryTestingStaleText = document.getElementById("factory-testing-stale-text");
+  const factoryTestingLocked = document.getElementById("factory-testing-locked");
+  const factoryTestingUnlocked = document.getElementById("factory-testing-unlocked");
+  const testingSelectedTaskSummary = document.getElementById("testing-selected-task-summary");
+  const factoryTestingTaskList = document.getElementById("factory-testing-task-list");
+  const factoryTestingPlanEmpty = document.getElementById("factory-testing-plan-empty");
+  const factoryTestingPlanPanel = document.getElementById("factory-testing-plan-panel");
+  const testingPlanHeading = document.getElementById("testing-plan-heading");
+  const testingPlanStatusBadge = document.getElementById("testing-plan-status-badge");
+  const testingPlanMeta = document.getElementById("testing-plan-meta");
+  const factoryApproveTestPlanBtn = document.getElementById("factory-approve-test-plan-btn");
+  const testingPlanObjective = document.getElementById("testing-plan-objective");
+  const testingPlanSummary = document.getElementById("testing-plan-summary");
+  const testingPlanContextBlock = document.getElementById("testing-plan-context-block");
+  const testingPlanContextFiles = document.getElementById("testing-plan-context-files");
+  const testingPlanCasesList = document.getElementById("testing-plan-cases-list");
+  const testingPlanNotesBlock = document.getElementById("testing-plan-notes-block");
+  const testingPlanNotes = document.getElementById("testing-plan-notes");
+  const factoryTestingFilesReport = document.getElementById("factory-testing-files-report");
+  const testingFilesReportTitle = document.getElementById("testing-files-report-title");
+  const testingFilesReportBadge = document.getElementById("testing-files-report-badge");
+  const testingFilesReportMessage = document.getElementById("testing-files-report-message");
+  const testingFilesReportLists = document.getElementById("testing-files-report-lists");
+  const factoryTestingFilesPanel = document.getElementById("factory-testing-files-panel");
+  const testingFilesHeading = document.getElementById("testing-files-heading");
+  const testingFilesStatusBadge = document.getElementById("testing-files-status-badge");
+  const factoryCancelTestFilesBtn = document.getElementById("factory-cancel-test-files-btn");
+  const factoryApplyTestFilesBtn = document.getElementById("factory-apply-test-files-btn");
+  const testingProposedFilesList = document.getElementById("testing-proposed-files-list");
+  const factoryTestingExecutionPanel = document.getElementById("factory-testing-execution-panel");
+  const testingStackBadge = document.getElementById("testing-stack-badge");
+  const testingStackReason = document.getElementById("testing-stack-reason");
+  const testingRefreshPresetsBtn = document.getElementById("testing-refresh-presets-btn");
+  const testingExecUnavailableBox = document.getElementById("testing-exec-unavailable-box");
+  const testingExecUnavailableText = document.getElementById("testing-exec-unavailable-text");
+  const testingExecControls = document.getElementById("testing-exec-controls");
+  const testingPresetSelect = document.getElementById("testing-preset-select");
+  const testingWorkdirInput = document.getElementById("testing-workdir-input");
+  const testingApplyWorkdirBtn = document.getElementById("testing-apply-workdir-btn");
+  const testingWorkdirDisplay = document.getElementById("testing-workdir-display");
+  const testingCommandPreview = document.getElementById("testing-command-preview");
+  const testingExecutionWarning = document.getElementById("testing-execution-warning");
+  const testingApproveExecCheckbox = document.getElementById("testing-approve-exec-checkbox");
+  const factoryRunTestsBtn = document.getElementById("factory-run-tests-btn");
+  const factoryTestingResultsPanel = document.getElementById("factory-testing-results-panel");
+  const testingRunStatusBadge = document.getElementById("testing-run-status-badge");
+  const testingRunMeta = document.getElementById("testing-run-meta");
+  const testingRunCommandLabel = document.getElementById("testing-run-command-label");
+  const testingRunFlagsNote = document.getElementById("testing-run-flags-note");
+  const testingRunOutputPre = document.getElementById("testing-run-output-pre");
+  const testingRunOutputCode = document.getElementById("testing-run-output-code");
+  const testingRunHistoryBlock = document.getElementById("testing-run-history-block");
+  const testingRunHistoryList = document.getElementById("testing-run-history-list");
 
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
@@ -238,6 +299,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeFactoryProjectId = null;
   let activeFactoryProject = null;
   let selectedCodingTaskId = null;
+  let selectedTestingTaskId = null;
+  let testingPresetsState = null;
+  let testingPresetsProjectId = null;
+  let testingPresetsWorkingDir = ".";
   let workspaceFilesCache = [];
   let isFactoryBusy = false;
 
@@ -1597,12 +1662,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const codingUnlocked = Boolean(
       activeFactoryProject &&
-        activeFactoryProject.requirements_approved &&
-        activeFactoryProject.design_approved &&
-        !activeFactoryProject.design_stale &&
-        activeFactoryProject.design &&
-        Array.isArray(activeFactoryProject.design.implementation_tasks) &&
-        activeFactoryProject.design.implementation_tasks.length > 0
+      activeFactoryProject.requirements_approved &&
+      activeFactoryProject.design_approved &&
+      !activeFactoryProject.design_stale &&
+      activeFactoryProject.design &&
+      Array.isArray(activeFactoryProject.design.implementation_tasks) &&
+      activeFactoryProject.design.implementation_tasks.length > 0
     );
     if (factoryAdvanceCodingBtn) {
       factoryAdvanceCodingBtn.disabled = busy || !codingUnlocked;
@@ -1625,6 +1690,54 @@ document.addEventListener("DOMContentLoaded", () => {
         pending.status === "applied" ||
         pending.status === "cancelled";
     }
+    const testingUnlocked = codingUnlocked;
+    const testingState = activeFactoryProject ? activeFactoryProject.testing_state : null;
+    const currentPlan = testingState ? testingState.current_plan : null;
+    const planIsStale = Boolean(currentPlan && currentPlan.stale);
+    const pendingTestFiles = testingState ? testingState.pending_test_file_proposal : null;
+    const testFilesIsStale = Boolean(
+      pendingTestFiles && (pendingTestFiles.stale || pendingTestFiles.status === "stale")
+    );
+
+    if (factoryAdvanceTestingBtn) {
+      factoryAdvanceTestingBtn.disabled = busy || !testingUnlocked;
+    }
+    if (factoryGenerateTestPlanBtn) {
+      factoryGenerateTestPlanBtn.disabled = busy || !testingUnlocked || !selectedTestingTaskId;
+    }
+    if (factoryApproveTestPlanBtn) {
+      factoryApproveTestPlanBtn.disabled =
+        busy ||
+        !testingUnlocked ||
+        !currentPlan ||
+        planIsStale ||
+        Boolean(currentPlan.approved);
+    }
+    if (factoryCancelTestFilesBtn) {
+      factoryCancelTestFilesBtn.disabled =
+        busy ||
+        !pendingTestFiles ||
+        pendingTestFiles.status === "applied" ||
+        pendingTestFiles.status === "cancelled";
+    }
+    if (factoryApplyTestFilesBtn) {
+      factoryApplyTestFilesBtn.disabled =
+        busy ||
+        !testingUnlocked ||
+        !pendingTestFiles ||
+        testFilesIsStale ||
+        pendingTestFiles.status === "applied" ||
+        pendingTestFiles.status === "cancelled";
+    }
+    if (testingRefreshPresetsBtn) {
+      testingRefreshPresetsBtn.disabled = busy || !activeFactoryProject;
+    }
+    if (testingApplyWorkdirBtn) {
+      testingApplyWorkdirBtn.disabled = busy || !testingUnlocked;
+    }
+    if (typeof updateRunTestsButtonState === "function") {
+      updateRunTestsButtonState();
+    }
   }
 
   if (factorySuccessDismiss) factorySuccessDismiss.addEventListener("click", hideFactorySuccess);
@@ -1645,7 +1758,29 @@ document.addEventListener("DOMContentLoaded", () => {
     if (statusVal === "applied") return "Applied";
     if (statusVal === "partial_failure") return "Partial";
     if (statusVal === "failed") return "Failed";
+    if (statusVal === "plan_needed") return "Plan Needed";
+    if (statusVal === "plan_ready") return "Plan Ready";
+    if (statusVal === "test_files_awaiting_approval") return "Test Files";
+    if (statusVal === "ready_to_run") return "Ready to Run";
+    if (statusVal === "running") return "Running";
+    if (statusVal === "passed") return "Passed";
+    if (statusVal === "timed_out") return "Timed Out";
+    if (statusVal === "not_run") return "Not Run";
     return "New";
+  }
+
+  function formatTestingStatusLabel(statusVal) {
+    if (statusVal === "plan_needed") return "Plan Needed";
+    if (statusVal === "plan_ready") return "Test Plan Ready — Approval Needed";
+    if (statusVal === "test_files_awaiting_approval") return "Test Files Awaiting Approval";
+    if (statusVal === "ready_to_run") return "Ready to Run Approved Tests";
+    if (statusVal === "running") return "Running Tests...";
+    if (statusVal === "passed") return "Tests Passed ✓";
+    if (statusVal === "failed") return "Tests Failed";
+    if (statusVal === "timed_out") return "Test Run Timed Out";
+    if (statusVal === "not_run") return "Not Run (0 Tests)";
+    if (statusVal === "stale") return "Stale — Re-check Needed";
+    return "Not Started";
   }
 
   function formatCodingTaskStatusLabel(statusVal) {
@@ -1701,15 +1836,20 @@ document.addEventListener("DOMContentLoaded", () => {
       nameSpan.textContent = proj.name;
 
       const statusSpan = document.createElement("span");
+      const hasTestingState = proj.testing_status && proj.testing_status !== "plan_needed";
       const hasCodingState = proj.coding_status && proj.coding_status !== "not_started";
       const hasDesignState = proj.design_status && proj.design_status !== "not_generated";
-      const badgeStatus = hasCodingState
-        ? proj.coding_status
-        : hasDesignState
-          ? proj.design_status
-          : proj.requirements_status || "not_generated";
+      const badgeStatus = hasTestingState
+        ? proj.testing_status
+        : hasCodingState
+          ? proj.coding_status
+          : hasDesignState
+            ? proj.design_status
+            : proj.requirements_status || "not_generated";
       statusSpan.className = `stage-status-pill status-${badgeStatus.replace(/_/g, "-")}`;
-      if (hasCodingState) {
+      if (hasTestingState) {
+        statusSpan.textContent = `Testing: ${formatShortStatusLabel(proj.testing_status)}`;
+      } else if (hasCodingState) {
         statusSpan.textContent = `Coding: ${formatShortStatusLabel(proj.coding_status)}`;
       } else if (hasDesignState) {
         statusSpan.textContent = `Design: ${formatShortStatusLabel(proj.design_status)}`;
@@ -1889,23 +2029,80 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    const testingState = p.testing_state || {};
+    const testingStatus = testingState.status || "plan_needed";
     if (factoryTestingStageCard) {
-      factoryTestingStageCard.className = "stage-step-card stage-locked";
+      if (!codingUnlocked) {
+        factoryTestingStageCard.className = "stage-step-card stage-locked";
+      } else if (testingStatus === "passed") {
+        factoryTestingStageCard.className = "stage-step-card stage-completed";
+      } else {
+        factoryTestingStageCard.className = "stage-step-card stage-active";
+      }
     }
 
     if (factoryTestingStageNote) {
-      factoryTestingStageNote.textContent =
-        p.coding_status === "applied"
-          ? "Changes applied! Testing is the next planned stage and is not implemented in Phase 3."
-          : "Testing is the next planned stage and is not implemented in Phase 3.";
+      if (!codingUnlocked) {
+        factoryTestingStageNote.textContent =
+          "Requires approved requirements and approved non-stale design before testing.";
+      } else if (testingStatus === "passed") {
+        factoryTestingStageNote.textContent =
+          "Approved tests passed for the current project state.";
+      } else if (testingStatus === "failed" || testingStatus === "timed_out") {
+        factoryTestingStageNote.textContent =
+          "Latest approved test run reported failures or timeout. Review output below.";
+      } else if (
+        testingState.pending_test_file_proposal &&
+        testingState.pending_test_file_proposal.status === "pending_review"
+      ) {
+        factoryTestingStageNote.textContent =
+          "Proposed automated test files await inspection and approval before saving.";
+      } else if (testingState.current_plan && testingState.current_plan.approved) {
+        factoryTestingStageNote.textContent =
+          "Test plan approved. Inspect allowlisted runner command before running tests.";
+      } else if (testingState.current_plan) {
+        factoryTestingStageNote.textContent =
+          "Test plan draft ready for review and explicit approval.";
+      } else {
+        factoryTestingStageNote.textContent =
+          "Ready: select a task and prepare a traceable test plan.";
+      }
     }
 
     if (factoryAdvanceTestingBtn) {
-      factoryAdvanceTestingBtn.disabled = true;
-      factoryAdvanceTestingBtn.textContent =
-        p.coding_status === "applied"
-          ? "Testing Stage (Not implemented in Phase 3)"
-          : "Testing Stage Unavailable";
+      factoryAdvanceTestingBtn.disabled = isFactoryBusy || !codingUnlocked;
+      if (!codingUnlocked) {
+        factoryAdvanceTestingBtn.className = "stage-locked-btn";
+        factoryAdvanceTestingBtn.textContent = "Testing Stage Locked";
+      } else if (
+        testingState.pending_test_file_proposal &&
+        testingState.pending_test_file_proposal.status === "pending_review"
+      ) {
+        factoryAdvanceTestingBtn.className = "stage-action-btn";
+        factoryAdvanceTestingBtn.textContent = "Review Proposed Test Files";
+      } else {
+        factoryAdvanceTestingBtn.className = "stage-action-btn";
+        factoryAdvanceTestingBtn.textContent = "Open Testing Stage";
+      }
+    }
+
+    if (factoryDebuggingStageCard) {
+      factoryDebuggingStageCard.className = "stage-step-card stage-locked";
+    }
+
+    if (factoryDebuggingStageNote) {
+      factoryDebuggingStageNote.textContent =
+        testingStatus === "failed" || testingStatus === "passed"
+          ? "Debugging is the next planned stage and is not implemented in Phase 4."
+          : "Debugging is the next planned stage and is not implemented in Phase 4.";
+    }
+
+    if (factoryAdvanceDebuggingBtn) {
+      factoryAdvanceDebuggingBtn.disabled = true;
+      factoryAdvanceDebuggingBtn.textContent =
+        testingStatus === "passed" || testingStatus === "failed"
+          ? "Debugging Stage (Not implemented in Phase 4)"
+          : "Debugging Stage Unavailable";
     }
 
     // Idea view vs edit reset
@@ -1953,6 +2150,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     renderDesignSection(p);
     renderCodingSection(p);
+    renderTestingSection(p);
   }
 
   function renderDesignSection(p) {
@@ -2562,6 +2760,867 @@ document.addEventListener("DOMContentLoaded", () => {
     renderPendingCodingProposal(p, codingUnlocked);
   }
 
+  function renderProposedFilesCards(containerEl, files) {
+    if (!containerEl) return;
+    containerEl.innerHTML = "";
+    const fileItems = Array.isArray(files) ? files : [];
+    fileItems.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "coding-file-card";
+
+      const header = document.createElement("div");
+      header.className = "coding-file-card-header";
+
+      const pathGroup = document.createElement("div");
+      pathGroup.className = "coding-file-path-group";
+
+      const pathSpan = document.createElement("span");
+      pathSpan.className = "coding-file-path";
+      pathSpan.textContent = item.path || "";
+
+      const badgeSpan = document.createElement("span");
+      const existsInWs = workspaceFilesCache.includes(item.path);
+      const isUpdate = item.change_type === "update";
+      badgeSpan.className = `coding-change-badge ${isUpdate ? "badge-update" : "badge-create"}`;
+      if (!isUpdate && existsInWs) {
+        badgeSpan.textContent = "New (Exists on Disk — Overwrite Prompt)";
+      } else {
+        badgeSpan.textContent = isUpdate ? "Update Existing File" : "New File (Create)";
+      }
+
+      pathGroup.appendChild(pathSpan);
+      pathGroup.appendChild(badgeSpan);
+
+      const sizeSpan = document.createElement("span");
+      sizeSpan.className = "coding-file-size";
+      const byteCount = new TextEncoder().encode(item.content || "").length;
+      sizeSpan.textContent = formatBytes(byteCount);
+
+      header.appendChild(pathGroup);
+      header.appendChild(sizeSpan);
+
+      const reasonDiv = document.createElement("div");
+      reasonDiv.className = "coding-file-reason";
+      reasonDiv.textContent = `Reason: ${item.reason || ""}`;
+
+      const pre = document.createElement("pre");
+      pre.className = "viewer-pre coding-proposal-code";
+      const codeEl = document.createElement("code");
+      codeEl.className = "viewer-code";
+      codeEl.textContent = item.content || "";
+      pre.appendChild(codeEl);
+
+      card.appendChild(header);
+      card.appendChild(reasonDiv);
+      card.appendChild(pre);
+      containerEl.appendChild(card);
+    });
+  }
+
+  function getSelectedTestingPreset() {
+    if (
+      !testingPresetsState ||
+      !Array.isArray(testingPresetsState.presets) ||
+      !testingPresetSelect
+    ) {
+      return null;
+    }
+    const chosenId = testingPresetSelect.value;
+    return (
+      testingPresetsState.presets.find((preset) => preset.preset_id === chosenId) ||
+      testingPresetsState.presets.find((preset) => preset.available) ||
+      testingPresetsState.presets[0] ||
+      null
+    );
+  }
+
+  function updateRunTestsButtonState() {
+    if (!factoryRunTestsBtn) return;
+    const p = activeFactoryProject;
+    const testingUnlocked = Boolean(
+      p &&
+      p.requirements_approved &&
+      p.design_approved &&
+      !p.design_stale &&
+      p.design &&
+      Array.isArray(p.design.implementation_tasks) &&
+      p.design.implementation_tasks.length > 0
+    );
+    const testingState = p ? p.testing_state : null;
+    const plan = testingState ? testingState.current_plan : null;
+    const planApproved = Boolean(
+      plan && !plan.stale && plan.approved
+    );
+    const pendingFiles = testingState ? testingState.pending_test_file_proposal : null;
+    const hasPendingUnresolvedFiles = Boolean(
+      pendingFiles &&
+      pendingFiles.status !== "applied" &&
+      pendingFiles.status !== "cancelled"
+    );
+    const preset = getSelectedTestingPreset();
+    const canExec = Boolean(
+      !isFactoryBusy &&
+      testingUnlocked &&
+      planApproved &&
+      !hasPendingUnresolvedFiles &&
+      testingPresetsState &&
+      testingPresetsState.execution_supported &&
+      preset &&
+      preset.available &&
+      preset.command_display &&
+      testingApproveExecCheckbox &&
+      testingApproveExecCheckbox.checked
+    );
+    factoryRunTestsBtn.disabled = !canExec;
+  }
+
+  function updateTestingCommandPreview() {
+    const preset = getSelectedTestingPreset();
+    if (testingWorkdirDisplay) {
+      testingWorkdirDisplay.textContent =
+        (preset && preset.working_dir) || testingPresetsWorkingDir || ".";
+    }
+    if (testingCommandPreview) {
+      testingCommandPreview.textContent =
+        (preset && preset.available && preset.command_display) ||
+        (preset && preset.unavailable_reason) ||
+        "No supported test command available.";
+    }
+    if (testingExecutionWarning) {
+      const baseNotice =
+        (preset && preset.execution_notice) ||
+        "Approving this run executes project code inside the workspace directory. Workspace restrictions are not an operating-system sandbox.";
+      const discovered =
+        testingPresetsState && Array.isArray(testingPresetsState.discovered_test_files)
+          ? testingPresetsState.discovered_test_files
+          : [];
+      if (discovered.length === 0) {
+        testingExecutionWarning.textContent =
+          `Note: 0 automated test files were found in this directory, so running now will report 'not_run' (0 tests run). ${baseNotice}`;
+      } else {
+        testingExecutionWarning.textContent = baseNotice;
+      }
+    }
+    updateRunTestsButtonState();
+  }
+
+  async function loadTestingPresets(projectId, workingDir = ".") {
+    if (!projectId) return;
+    const cleanDir = (workingDir || ".").trim() || ".";
+    testingPresetsProjectId = projectId;
+    testingPresetsWorkingDir = cleanDir;
+    if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+
+    try {
+      const response = await fetch(
+        `/factory/projects/${encodeURIComponent(projectId)}/testing/presets?working_dir=${encodeURIComponent(cleanDir)}`,
+        { headers: { "Accept": "application/json" } }
+      );
+      if (!response.ok) {
+        let detail = `Preset detection failed (${response.status})`;
+        try {
+          const errData = await response.json();
+          if (errData && errData.detail) detail = errData.detail;
+        } catch { }
+        testingPresetsState = {
+          detected_stack: "unavailable",
+          execution_supported: false,
+          reason: detail,
+          presets: [],
+        };
+      } else {
+        testingPresetsState = await response.json();
+      }
+    } catch (err) {
+      testingPresetsState = {
+        detected_stack: "error",
+        execution_supported: false,
+        reason: err.message || "Could not check supported test presets.",
+        presets: [],
+      };
+    }
+
+    if (activeFactoryProject && activeFactoryProject.id === projectId) {
+      renderTestingExecutionPanel(activeFactoryProject);
+    }
+  }
+
+  function renderTestingFilesReport(testingState) {
+    if (
+      !factoryTestingFilesReport ||
+      !testingFilesReportBadge ||
+      !testingFilesReportMessage ||
+      !testingFilesReportLists
+    ) {
+      return;
+    }
+
+    const pending = testingState ? testingState.pending_test_file_proposal : null;
+    const applied = testingState && Array.isArray(testingState.applied_test_files)
+      ? testingState.applied_test_files
+      : [];
+    const failed = testingState && Array.isArray(testingState.failed_test_files)
+      ? testingState.failed_test_files
+      : [];
+    const skipped = testingState && Array.isArray(testingState.skipped_test_files)
+      ? testingState.skipped_test_files
+      : [];
+    const lastError = testingState ? testingState.last_file_error : null;
+
+    let reportStatus = null;
+    let reportTitle = "Test File Save Report";
+    let reportMessage = "";
+
+    if (pending && (pending.status === "partial_failure" || pending.status === "failed")) {
+      reportStatus = pending.status;
+      reportTitle = `Test File Save Report (${pending.proposal_id})`;
+      reportMessage =
+        lastError ||
+        (pending.status === "partial_failure"
+          ? "Some test files were written before an error occurred. Resolve failures before running tests."
+          : "Saving proposed test files failed.");
+    } else if (failed.length > 0) {
+      reportStatus = applied.length > 0 ? "partial_failure" : "failed";
+      reportMessage = lastError || "Saving proposed test files encountered errors.";
+    } else if (applied.length > 0) {
+      reportStatus = "applied";
+      reportMessage = `Saved ${applied.length} approved test file(s) to workspace. Tests were NOT run automatically.`;
+    }
+
+    if (!reportStatus) {
+      factoryTestingFilesReport.hidden = true;
+      testingFilesReportLists.innerHTML = "";
+      return;
+    }
+
+    const isError = reportStatus === "partial_failure" || reportStatus === "failed";
+    factoryTestingFilesReport.className = `coding-apply-report ${isError ? "report-error" : "report-success"}`;
+    if (testingFilesReportTitle) {
+      testingFilesReportTitle.textContent = reportTitle;
+    }
+    testingFilesReportBadge.className = `stage-status-pill status-${reportStatus.replace(/_/g, "-")}`;
+    testingFilesReportBadge.textContent = formatCodingTaskStatusLabel(reportStatus);
+    testingFilesReportMessage.textContent = reportMessage;
+
+    testingFilesReportLists.innerHTML = "";
+
+    if (applied.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Saved Test Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      applied.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path} (${f.operation || f.change_type}, ${formatBytes(f.bytes_written || 0)})`;
+        ul.appendChild(li);
+      });
+      testingFilesReportLists.appendChild(strong);
+      testingFilesReportLists.appendChild(ul);
+    }
+
+    if (failed.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Failed Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      failed.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path}: ${f.error || "Write failed"}`;
+        ul.appendChild(li);
+      });
+      testingFilesReportLists.appendChild(strong);
+      testingFilesReportLists.appendChild(ul);
+    }
+
+    if (skipped.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Skipped Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      skipped.forEach((path) => {
+        const li = document.createElement("li");
+        li.textContent = path;
+        ul.appendChild(li);
+      });
+      testingFilesReportLists.appendChild(strong);
+      testingFilesReportLists.appendChild(ul);
+    }
+
+    factoryTestingFilesReport.hidden = false;
+  }
+
+  function renderTestingExecutionPanel(p) {
+    if (!factoryTestingExecutionPanel) return;
+
+    const testingUnlocked = Boolean(
+      p &&
+      p.requirements_approved &&
+      p.design_approved &&
+      !p.design_stale &&
+      p.design &&
+      Array.isArray(p.design.implementation_tasks) &&
+      p.design.implementation_tasks.length > 0
+    );
+    const testingState = p.testing_state || {};
+    const plan = testingState.current_plan || null;
+
+    if (!testingUnlocked || !plan) {
+      factoryTestingExecutionPanel.hidden = true;
+      return;
+    }
+
+    factoryTestingExecutionPanel.hidden = false;
+
+    if (testingPresetsProjectId !== p.id || !testingPresetsState) {
+      if (testingStackBadge) {
+        testingStackBadge.className = "stage-status-pill status-not-generated";
+        testingStackBadge.textContent = "Checking Stack...";
+      }
+      if (testingStackReason) {
+        testingStackReason.textContent = "Inspecting supported allowlisted runners in workspace...";
+      }
+      if (testingExecUnavailableBox) testingExecUnavailableBox.hidden = true;
+      if (testingExecControls) testingExecControls.hidden = true;
+      loadTestingPresets(p.id, testingWorkdirInput ? testingWorkdirInput.value.trim() || "." : ".");
+      return;
+    }
+
+    if (testingStackBadge) {
+      const supported = Boolean(testingPresetsState.execution_supported);
+      testingStackBadge.className = `stage-status-pill ${supported ? "status-approved" : "status-not-run"}`;
+      testingStackBadge.textContent = supported
+        ? `Stack: ${testingPresetsState.detected_stack}`
+        : `Stack: ${testingPresetsState.detected_stack || "unsupported"} (Manual Only)`;
+    }
+    if (testingStackReason) {
+      testingStackReason.textContent = testingPresetsState.reason || "";
+    }
+
+    const planStale = Boolean(plan.stale);
+    const planApproved = Boolean(plan.approved) && !planStale;
+    const pendingFiles = testingState.pending_test_file_proposal || null;
+    const pendingUnresolved = Boolean(
+      pendingFiles &&
+      pendingFiles.status !== "applied" &&
+      pendingFiles.status !== "cancelled"
+    );
+    const availablePresets = Array.isArray(testingPresetsState.presets)
+      ? testingPresetsState.presets.filter((preset) => preset.available)
+      : [];
+
+    if (!testingPresetsState.execution_supported || availablePresets.length === 0) {
+      if (testingExecControls) testingExecControls.hidden = true;
+      if (testingExecUnavailableBox && testingExecUnavailableText) {
+        testingExecUnavailableText.textContent =
+          testingPresetsState.reason ||
+          "No supported automated test runner is available for this stack. Review the manual test cases above.";
+        testingExecUnavailableBox.hidden = false;
+      }
+      updateRunTestsButtonState();
+      return;
+    }
+
+    if (!planApproved) {
+      if (testingExecControls) testingExecControls.hidden = true;
+      if (testingExecUnavailableBox && testingExecUnavailableText) {
+        testingExecUnavailableText.textContent = planStale
+          ? "The active Test Plan is stale. Regenerate the Test Plan before running automated tests."
+          : "Approve the Test Plan above before configuring or running automated tests.";
+        testingExecUnavailableBox.hidden = false;
+      }
+      updateRunTestsButtonState();
+      return;
+    }
+
+    if (pendingUnresolved) {
+      if (testingExecControls) testingExecControls.hidden = true;
+      if (testingExecUnavailableBox && testingExecUnavailableText) {
+        testingExecUnavailableText.textContent =
+          pendingFiles.stale || pendingFiles.status === "stale"
+            ? "Pending test files are stale. Cancel them or regenerate a fresh test plan before running tests."
+            : "Pending proposed test files await review. Approve & Save Test Files or Cancel Test Files before running tests.";
+        testingExecUnavailableBox.hidden = false;
+      }
+      updateRunTestsButtonState();
+      return;
+    }
+
+    if (testingExecUnavailableBox) testingExecUnavailableBox.hidden = true;
+    if (testingExecControls) testingExecControls.hidden = false;
+
+    if (testingPresetSelect) {
+      const previousVal = testingPresetSelect.value;
+      testingPresetSelect.innerHTML = "";
+      testingPresetsState.presets.forEach((preset) => {
+        const opt = document.createElement("option");
+        opt.value = preset.preset_id;
+        opt.disabled = !preset.available;
+        opt.textContent = preset.available
+          ? `${preset.label} (${preset.command_display})`
+          : `${preset.label} (Unavailable: ${preset.unavailable_reason || "Not installed"})`;
+        testingPresetSelect.appendChild(opt);
+      });
+      if (availablePresets.some((pr) => pr.preset_id === previousVal)) {
+        testingPresetSelect.value = previousVal;
+      } else {
+        testingPresetSelect.value = availablePresets[0].preset_id;
+      }
+    }
+
+    updateTestingCommandPreview();
+  }
+
+  function formatTestRunCombinedOutput(runItem) {
+    if (!runItem) return "";
+    const outPart = runItem.stdout || "";
+    const errPart = runItem.stderr || "";
+    if (outPart && errPart) {
+      return `${outPart}\n--- stderr ---\n${errPart}`;
+    }
+    return outPart || errPart || runItem.detail || "(No stdout/stderr captured)";
+  }
+
+  function renderTestingResultsPanel(testingState) {
+    if (!factoryTestingResultsPanel) return;
+    const latestRun = testingState ? testingState.last_run : null;
+    const history = testingState && Array.isArray(testingState.run_history) ? testingState.run_history : [];
+
+    if (!latestRun) {
+      factoryTestingResultsPanel.hidden = true;
+      return;
+    }
+
+    factoryTestingResultsPanel.hidden = false;
+    if (testingRunStatusBadge) {
+      const st = (latestRun.status || "not_run").replace(/_/g, "-");
+      testingRunStatusBadge.className = `stage-status-pill status-${st}`;
+      testingRunStatusBadge.textContent = formatTestingStatusLabel(latestRun.status);
+    }
+
+    const durationSec = ((latestRun.duration_ms || 0) / 1000).toFixed(2);
+    if (testingRunMeta) {
+      const parts = [
+        `Plan ${latestRun.plan_id}`,
+        `Preset ${latestRun.preset_id}`,
+        `Dir: ${latestRun.working_dir}`,
+        latestRun.exit_code !== null && latestRun.exit_code !== undefined
+          ? `Exit Code: ${latestRun.exit_code}`
+          : "No Exit Code",
+        `${durationSec}s`,
+        formatIsoTimestamp(latestRun.finished_at || latestRun.started_at),
+      ];
+      testingRunMeta.textContent = parts.join(" • ");
+    }
+
+    if (testingRunCommandLabel) {
+      testingRunCommandLabel.textContent = latestRun.command_display || "";
+    }
+
+    if (testingRunFlagsNote) {
+      const notes = [];
+      if (latestRun.status === "not_run" && latestRun.detail) {
+        notes.push(latestRun.detail);
+      }
+      if (latestRun.timed_out) {
+        notes.push("Execution timed out before completion.");
+      }
+      if (latestRun.output_truncated) {
+        notes.push("Captured output exceeded the display limit and was truncated.");
+      }
+      if (latestRun.stale && latestRun.stale_reason) {
+        notes.push(`STALE: ${latestRun.stale_reason}`);
+      }
+      if (notes.length > 0) {
+        testingRunFlagsNote.textContent = notes.join(" ");
+        testingRunFlagsNote.hidden = false;
+      } else {
+        testingRunFlagsNote.textContent = "";
+        testingRunFlagsNote.hidden = true;
+      }
+    }
+
+    if (testingRunOutputCode) {
+      testingRunOutputCode.textContent = formatTestRunCombinedOutput(latestRun);
+    }
+
+    if (testingRunHistoryBlock && testingRunHistoryList) {
+      testingRunHistoryList.innerHTML = "";
+      if (history.length > 1) {
+        history.forEach((runItem) => {
+          const itemSec = ((runItem.duration_ms || 0) / 1000).toFixed(2);
+          const li = document.createElement("li");
+          li.textContent = `${runItem.run_id} [${runItem.status}] ${runItem.command_display} (${itemSec}s at ${formatIsoTimestamp(runItem.finished_at || runItem.started_at)})`;
+          testingRunHistoryList.appendChild(li);
+        });
+        testingRunHistoryBlock.hidden = false;
+      } else {
+        testingRunHistoryBlock.hidden = true;
+      }
+    }
+  }
+
+  function renderTestingSection(p) {
+    const tasks =
+      p.design && Array.isArray(p.design.implementation_tasks)
+        ? p.design.implementation_tasks
+        : [];
+    const codingUnlocked = Boolean(
+      p.requirements_approved && p.design_approved && !p.design_stale && p.design && tasks.length > 0
+    );
+    const testingUnlocked = codingUnlocked;
+    const codingStates =
+      p.coding_task_states && typeof p.coding_task_states === "object"
+        ? p.coding_task_states
+        : {};
+    const testingState = p.testing_state || {};
+    const currentPlan = testingState.current_plan || null;
+    const pendingFiles = testingState.pending_test_file_proposal || null;
+    const testingStatus = testingState.status || "plan_needed";
+
+    if (!tasks.some((t) => t.id === selectedTestingTaskId)) {
+      if (currentPlan && tasks.some((t) => t.id === currentPlan.task_id)) {
+        selectedTestingTaskId = currentPlan.task_id;
+      } else {
+        const appliedTask = tasks.find(
+          (t) => codingStates[t.id] && codingStates[t.id].status === "applied"
+        );
+        selectedTestingTaskId = appliedTask
+          ? appliedTask.id
+          : tasks.length > 0
+            ? tasks[0].id
+            : null;
+      }
+    }
+
+    if (factoryTestingStatusBadge) {
+      if (!testingUnlocked && !currentPlan && testingStatus === "plan_needed") {
+        factoryTestingStatusBadge.className = "stage-status-pill status-not-generated";
+        factoryTestingStatusBadge.textContent = "Locked";
+      } else {
+        factoryTestingStatusBadge.className = `stage-status-pill status-${testingStatus.replace(/_/g, "-")}`;
+        factoryTestingStatusBadge.textContent = formatTestingStatusLabel(testingStatus);
+      }
+    }
+
+    if (factoryTestingMeta) {
+      const caseCount =
+        currentPlan && Array.isArray(currentPlan.test_cases) ? currentPlan.test_cases.length : 0;
+      factoryTestingMeta.textContent = currentPlan
+        ? `Target Task: ${currentPlan.task_id} • ${caseCount} test case(s) • Explicit approvals required for plan, files, and each test run`
+        : "Requires approved requirements and approved non-stale design";
+    }
+
+    const planStale = Boolean(currentPlan && currentPlan.stale);
+    const filesStale = Boolean(pendingFiles && (pendingFiles.stale || pendingFiles.status === "stale"));
+    const runStale = Boolean(testingState.last_run && testingState.last_run.stale);
+    const staleReason =
+      (currentPlan && currentPlan.stale_reason) ||
+      (pendingFiles && pendingFiles.stale_reason) ||
+      (testingState.last_run && testingState.last_run.stale_reason) ||
+      "";
+
+    if (factoryTestingStaleBanner && factoryTestingStaleText) {
+      if (testingStatus === "stale" || planStale || filesStale || runStale) {
+        factoryTestingStaleText.textContent =
+          staleReason ||
+          "Workspace files, design, or requirements changed after testing state was generated. Re-generate or re-approve before running tests.";
+        factoryTestingStaleBanner.hidden = false;
+      } else {
+        factoryTestingStaleText.textContent = "";
+        factoryTestingStaleBanner.hidden = true;
+      }
+    }
+
+    if (factoryGenerateTestPlanBtn) {
+      factoryGenerateTestPlanBtn.disabled =
+        isFactoryBusy || !testingUnlocked || !selectedTestingTaskId;
+      factoryGenerateTestPlanBtn.textContent =
+        currentPlan && currentPlan.task_id === selectedTestingTaskId
+          ? "Regenerate Test Plan"
+          : "Generate Test Plan";
+    }
+
+    if (!testingUnlocked) {
+      if (factoryTestingLocked) factoryTestingLocked.hidden = false;
+      if (factoryTestingUnlocked) {
+        factoryTestingUnlocked.hidden = !Boolean(currentPlan || pendingFiles || testingState.last_run);
+      }
+      if (factoryTestingTaskList) factoryTestingTaskList.innerHTML = "";
+      if (testingSelectedTaskSummary) testingSelectedTaskSummary.textContent = "";
+    } else {
+      if (factoryTestingLocked) factoryTestingLocked.hidden = true;
+      if (factoryTestingUnlocked) factoryTestingUnlocked.hidden = false;
+
+      if (testingSelectedTaskSummary) {
+        testingSelectedTaskSummary.textContent = selectedTestingTaskId
+          ? `Selected: ${selectedTestingTaskId}`
+          : "No task selected";
+      }
+
+      if (factoryTestingTaskList) {
+        factoryTestingTaskList.innerHTML = "";
+        tasks.forEach((task) => {
+          const codeState = codingStates[task.id] || { task_id: task.id, status: "planned" };
+          const isSelected = task.id === selectedTestingTaskId;
+
+          const option = document.createElement("div");
+          option.className = `coding-task-option${isSelected ? " selected" : ""}`;
+          option.setAttribute("role", "radio");
+          option.setAttribute("aria-checked", String(isSelected));
+          option.setAttribute("tabindex", "0");
+
+          const top = document.createElement("div");
+          top.className = "coding-task-option-top";
+
+          const left = document.createElement("div");
+          left.className = "coding-task-option-left";
+
+          const idBadge = document.createElement("span");
+          idBadge.className = "design-task-id";
+          idBadge.textContent = task.id;
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "coding-task-title";
+          titleSpan.textContent = task.description || "";
+
+          left.appendChild(idBadge);
+          left.appendChild(titleSpan);
+
+          const statusBadge = document.createElement("span");
+          const stKey = (codeState.status || "planned").replace(/_/g, "-");
+          statusBadge.className = `stage-status-pill status-${stKey}`;
+          statusBadge.textContent =
+            codeState.status === "applied"
+              ? "Implemented ✓"
+              : formatCodingTaskStatusLabel(codeState.status);
+
+          top.appendChild(left);
+          top.appendChild(statusBadge);
+          option.appendChild(top);
+
+          const selectTask = () => {
+            selectedTestingTaskId = task.id;
+            renderTestingSection(activeFactoryProject);
+          };
+
+          option.addEventListener("click", selectTask);
+          option.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              selectTask();
+            }
+          });
+
+          factoryTestingTaskList.appendChild(option);
+        });
+      }
+    }
+
+    if (!currentPlan) {
+      if (factoryTestingPlanEmpty) factoryTestingPlanEmpty.hidden = false;
+      if (factoryTestingPlanPanel) factoryTestingPlanPanel.hidden = true;
+    } else {
+      if (factoryTestingPlanEmpty) factoryTestingPlanEmpty.hidden = true;
+      if (factoryTestingPlanPanel) factoryTestingPlanPanel.hidden = false;
+
+      if (testingPlanHeading) {
+        testingPlanHeading.textContent = `Test Plan (${currentPlan.task_id}: ${currentPlan.task_title || ""})`;
+      }
+      if (testingPlanStatusBadge) {
+        const key = planStale ? "stale" : currentPlan.approved ? "approved" : "draft";
+        testingPlanStatusBadge.className = `stage-status-pill status-${key}`;
+        testingPlanStatusBadge.textContent = planStale
+          ? "Stale — Cannot Approve"
+          : currentPlan.approved
+            ? "Test Plan Approved ✓"
+            : "Draft — Approval Required";
+      }
+      if (testingPlanMeta) {
+        const metaParts = [
+          `Plan ${currentPlan.plan_id}`,
+          `Generated ${formatIsoTimestamp(currentPlan.created_at)}`,
+        ];
+        if (currentPlan.approved_at) {
+          metaParts.push(`Approved ${formatIsoTimestamp(currentPlan.approved_at)}`);
+        }
+        testingPlanMeta.textContent = metaParts.join(" • ");
+      }
+      if (factoryApproveTestPlanBtn) {
+        factoryApproveTestPlanBtn.disabled =
+          isFactoryBusy || !testingUnlocked || planStale || Boolean(currentPlan.approved);
+        factoryApproveTestPlanBtn.textContent = planStale
+          ? "Cannot Approve (Stale)"
+          : currentPlan.approved
+            ? "Test Plan Approved ✓"
+            : "Approve Test Plan";
+      }
+      if (testingPlanObjective) {
+        testingPlanObjective.textContent = currentPlan.test_objective || "";
+      }
+      if (testingPlanSummary) {
+        testingPlanSummary.textContent = currentPlan.summary || "";
+      }
+
+      if (testingPlanContextBlock && testingPlanContextFiles) {
+        const ctxFiles = Array.isArray(currentPlan.context_files_read)
+          ? currentPlan.context_files_read
+          : [];
+        if (ctxFiles.length > 0) {
+          populateUlList(testingPlanContextFiles, ctxFiles, "");
+          testingPlanContextBlock.hidden = false;
+        } else {
+          testingPlanContextFiles.innerHTML = "";
+          testingPlanContextBlock.hidden = true;
+        }
+      }
+
+      if (testingPlanCasesList) {
+        testingPlanCasesList.innerHTML = "";
+        const cases = Array.isArray(currentPlan.test_cases) ? currentPlan.test_cases : [];
+        cases.forEach((tc) => {
+          const card = document.createElement("div");
+          card.className = "testing-case-card";
+
+          const header = document.createElement("div");
+          header.className = "testing-case-header";
+
+          const titleGroup = document.createElement("div");
+          titleGroup.className = "testing-case-title-group";
+
+          const idSpan = document.createElement("span");
+          idSpan.className = "testing-case-id";
+          idSpan.textContent = tc.id || "";
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "testing-case-title";
+          titleSpan.textContent = tc.title || "";
+
+          titleGroup.appendChild(idSpan);
+          titleGroup.appendChild(titleSpan);
+
+          const badges = document.createElement("div");
+          badges.className = "testing-case-badges";
+
+          const typePill = document.createElement("span");
+          typePill.className = `stage-status-pill status-${tc.test_type === "automated" ? "automated" : "manual"}`;
+          typePill.textContent = (tc.test_type || "manual").toUpperCase();
+
+          const priorityPill = document.createElement("span");
+          priorityPill.className = "stage-status-pill status-planned";
+          priorityPill.textContent = `Priority: ${tc.priority || "medium"}`;
+
+          const refPill = document.createElement("span");
+          refPill.className = "coding-file-size";
+          refPill.textContent = `Covers: ${tc.requirement_or_task_ref || currentPlan.task_id}`;
+
+          badges.appendChild(typePill);
+          badges.appendChild(priorityPill);
+          badges.appendChild(refPill);
+
+          header.appendChild(titleGroup);
+          header.appendChild(badges);
+          card.appendChild(header);
+
+          const metaGrid = document.createElement("div");
+          metaGrid.className = "testing-meta-grid";
+
+          const setupField = document.createElement("div");
+          setupField.className = "testing-meta-field";
+          const setupStrong = document.createElement("strong");
+          setupStrong.textContent = "Inputs / Setup";
+          const setupVal = document.createElement("div");
+          setupVal.textContent = Array.isArray(tc.setup_inputs)
+            ? tc.setup_inputs.join("; ") || "None"
+            : tc.setup_inputs || "None";
+          setupField.appendChild(setupStrong);
+          setupField.appendChild(setupVal);
+
+          const expectedField = document.createElement("div");
+          expectedField.className = "testing-meta-field";
+          const expectedStrong = document.createElement("strong");
+          expectedStrong.textContent = "Expected Result";
+          const expectedVal = document.createElement("div");
+          expectedVal.textContent = tc.expected_result || "";
+          expectedField.appendChild(expectedStrong);
+          expectedField.appendChild(expectedVal);
+
+          metaGrid.appendChild(setupField);
+          metaGrid.appendChild(expectedField);
+          card.appendChild(metaGrid);
+
+          const stepsLabel = document.createElement("div");
+          stepsLabel.className = "design-task-criteria-label";
+          stepsLabel.textContent = "Steps";
+          const stepsList = document.createElement("ol");
+          stepsList.className = "testing-case-steps";
+          (Array.isArray(tc.steps) ? tc.steps : []).forEach((stepText) => {
+            const li = document.createElement("li");
+            li.textContent = stepText;
+            stepsList.appendChild(li);
+          });
+          card.appendChild(stepsLabel);
+          card.appendChild(stepsList);
+
+          testingPlanCasesList.appendChild(card);
+        });
+      }
+
+      if (testingPlanNotesBlock && testingPlanNotes) {
+        const notes = Array.isArray(currentPlan.notes) ? currentPlan.notes : [];
+        if (notes.length > 0) {
+          populateUlList(testingPlanNotes, notes, "");
+          testingPlanNotesBlock.hidden = false;
+        } else {
+          testingPlanNotes.innerHTML = "";
+          testingPlanNotesBlock.hidden = true;
+        }
+      }
+    }
+
+    renderTestingFilesReport(testingState);
+
+    if (!pendingFiles) {
+      if (factoryTestingFilesPanel) factoryTestingFilesPanel.hidden = true;
+    } else {
+      if (factoryTestingFilesPanel) factoryTestingFilesPanel.hidden = false;
+      if (testingFilesHeading) {
+        testingFilesHeading.textContent = `Proposed Automated Test Files (${pendingFiles.task_id})`;
+      }
+      if (testingFilesStatusBadge) {
+        const stKey = filesStale
+          ? "stale"
+          : (pendingFiles.status || "pending_review").replace(/_/g, "-");
+        testingFilesStatusBadge.className = `stage-status-pill status-${stKey === "pending-review" ? "proposal-ready" : stKey}`;
+        testingFilesStatusBadge.textContent = filesStale
+          ? "Stale — Cannot Save"
+          : pendingFiles.status === "pending_review"
+            ? "Pending Review"
+            : formatCodingTaskStatusLabel(pendingFiles.status);
+      }
+      renderProposedFilesCards(testingProposedFilesList, pendingFiles.files);
+      if (factoryCancelTestFilesBtn) {
+        factoryCancelTestFilesBtn.disabled =
+          isFactoryBusy ||
+          pendingFiles.status === "applied" ||
+          pendingFiles.status === "cancelled";
+      }
+      if (factoryApplyTestFilesBtn) {
+        factoryApplyTestFilesBtn.disabled =
+          isFactoryBusy ||
+          !testingUnlocked ||
+          filesStale ||
+          pendingFiles.status === "applied" ||
+          pendingFiles.status === "cancelled";
+        factoryApplyTestFilesBtn.textContent = filesStale
+          ? "Cannot Save (Stale)"
+          : "Approve & Save Test Files";
+      }
+    }
+
+    renderTestingExecutionPanel(p);
+    renderTestingResultsPanel(testingState);
+  }
+
   async function loadFactoryProjects(silent = false) {
     if (!silent) {
       hideFactoryError();
@@ -2643,6 +3702,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
       activeFactoryProject = await response.json();
       activeFactoryProjectId = activeFactoryProject.id;
+      testingPresetsProjectId = null;
+      testingPresetsState = null;
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
       try {
         localStorage.setItem(STORAGE_KEYS.ACTIVE_FACTORY_PROJECT, activeFactoryProjectId);
       } catch { }
@@ -2794,6 +3856,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -2840,6 +3903,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -2950,6 +4014,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -2997,6 +4062,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3057,6 +4123,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3361,6 +4428,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3418,6 +4486,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3498,6 +4567,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3550,6 +4620,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
         await loadFactoryProjects(true);
         renderFactoryProjectsList();
         renderActiveFactoryProject();
@@ -3625,6 +4696,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (data && data.project) {
         activeFactoryProject = data.project;
       }
+      testingPresetsProjectId = null;
       await loadFactoryProjects(true);
       await loadWorkspaceFiles();
 
@@ -3682,6 +4754,463 @@ document.addEventListener("DOMContentLoaded", () => {
       const pending = activeFactoryProject.pending_coding_proposal;
       if (pending.stale || pending.status === "stale") return;
       await executeApplyCodingProposal(pending.proposal_id, []);
+    });
+  }
+
+  // Stage 4: Testing Stage Navigation & Controls
+  if (factoryAdvanceTestingBtn) {
+    factoryAdvanceTestingBtn.addEventListener("click", () => {
+      if (
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design_approved ||
+        activeFactoryProject.design_stale
+      ) {
+        return;
+      }
+      if (factoryTestingCard && typeof factoryTestingCard.scrollIntoView === "function") {
+        factoryTestingCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (testingPresetsProjectId !== activeFactoryProject.id) {
+        loadTestingPresets(
+          activeFactoryProject.id,
+          testingWorkdirInput ? testingWorkdirInput.value.trim() || "." : "."
+        );
+      }
+      if (factoryGenerateTestPlanBtn && !factoryGenerateTestPlanBtn.disabled) {
+        factoryGenerateTestPlanBtn.focus();
+      }
+    });
+  }
+
+  // Generate Traceable Test Plan & Optional Pending Test Files
+  if (factoryGenerateTestPlanBtn) {
+    factoryGenerateTestPlanBtn.addEventListener("click", async () => {
+      if (
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design_approved ||
+        activeFactoryProject.design_stale ||
+        !selectedTestingTaskId ||
+        isFactoryBusy
+      ) {
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      showFactoryLoading(
+        `Testing Agent is reading workspace files and preparing a test plan for ${selectedTestingTaskId}...`
+      );
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/testing/plan/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ task_id: selectedTestingTaskId }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Test plan generation failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Test plan generated for ${selectedTestingTaskId}. Review the plan and any proposed test files before approving.`
+        );
+      } catch (err) {
+        console.error("Generate test plan error:", err);
+        showFactoryError(err.message || "Failed to generate test plan.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Explicitly Approve Active Test Plan
+  if (factoryApproveTestPlanBtn) {
+    factoryApproveTestPlanBtn.addEventListener("click", async () => {
+      const testingState = activeFactoryProject ? activeFactoryProject.testing_state : null;
+      const plan = testingState ? testingState.current_plan : null;
+      if (
+        !activeFactoryProject ||
+        !plan ||
+        plan.stale ||
+        plan.approved ||
+        isFactoryBusy
+      ) {
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      showFactoryLoading(`Approving test plan ${plan.plan_id}...`);
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/testing/plan/approve`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ plan_id: plan.plan_id, approved: true }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to approve test plan (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Test plan ${plan.plan_id} approved. Next, review any pending test files or inspect the supported test command.`
+        );
+      } catch (err) {
+        console.error("Approve test plan error:", err);
+        showFactoryError(err.message || "Failed to approve test plan.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Cancel Pending Automated Test Files without touching workspace
+  if (factoryCancelTestFilesBtn) {
+    factoryCancelTestFilesBtn.addEventListener("click", async () => {
+      const testingState = activeFactoryProject ? activeFactoryProject.testing_state : null;
+      const pendingFiles = testingState ? testingState.pending_test_file_proposal : null;
+      if (!activeFactoryProject || !pendingFiles || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      showFactoryLoading("Cancelling pending test files...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/testing/files/cancel`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ proposal_id: pendingFiles.proposal_id }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to cancel test files (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Cancelled proposed test files. No test files were written to the workspace.");
+      } catch (err) {
+        console.error("Cancel test files error:", err);
+        showFactoryError(err.message || "Failed to cancel proposed test files.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  async function executeApplyTestFilesProposal(proposalId, confirmedOverwritePaths = []) {
+    if (!activeFactoryProject || isFactoryBusy) return;
+
+    setFactoryControlsBusy(true);
+    hideFactoryError();
+    hideFactorySuccess();
+    if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+    showFactoryLoading("Saving approved test files to workspace...");
+
+    let needsOverwriteConfirm = null;
+
+    try {
+      const response = await fetch(
+        `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/testing/files/apply`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            approved: true,
+            confirmed_overwrite_paths: confirmedOverwritePaths,
+          }),
+        }
+      );
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+
+      if (
+        response.status === 409 &&
+        data &&
+        data.conflict_type === "overwrite_confirmation_required" &&
+        Array.isArray(data.existing_files) &&
+        data.existing_files.length > 0
+      ) {
+        needsOverwriteConfirm = data.existing_files;
+        return;
+      }
+
+      if (!response.ok) {
+        if (data && data.project) {
+          activeFactoryProject = data.project;
+          await loadFactoryProjects(true);
+          renderFactoryProjectsList();
+          renderActiveFactoryProject();
+        }
+        if (data && Array.isArray(data.applied_files) && data.applied_files.length > 0) {
+          await loadWorkspaceFiles();
+        }
+        throw new Error((data && data.detail) || `Failed to save test files (${response.status})`);
+      }
+
+      if (data && data.project) {
+        activeFactoryProject = data.project;
+      }
+      testingPresetsProjectId = null;
+      await loadFactoryProjects(true);
+      await loadWorkspaceFiles();
+
+      const appliedList = data && Array.isArray(data.applied_files)
+        ? data.applied_files.map((item) => item.path)
+        : [];
+      if (
+        currentSelectedFile &&
+        appliedList.includes(currentSelectedFile) &&
+        workspaceViewer &&
+        !workspaceViewer.hidden
+      ) {
+        await viewWorkspaceFile(currentSelectedFile);
+      }
+
+      renderFactoryProjectsList();
+      renderActiveFactoryProject();
+      showFactorySuccess(
+        (data && data.detail) || "Approved test files saved cleanly to workspace. Tests were NOT run automatically."
+      );
+    } catch (err) {
+      console.error("Apply test files error:", err);
+      showFactoryError(err.message || "Failed to save proposed test files.");
+    } finally {
+      hideFactoryLoading();
+      setFactoryControlsBusy(false);
+
+      if (needsOverwriteConfirm) {
+        const fileListItems = needsOverwriteConfirm
+          .map((filePath) => `<li><code>${escapeHtml(filePath)}</code></li>`)
+          .join("");
+        showModal({
+          title: "Confirm Overwrite",
+          bodyHtml: `
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <p>The following test file(s) already exist and will be overwritten:</p>
+              <ul style="padding-left: 20px; margin: 4px 0;">${fileListItems}</ul>
+              <p style="font-size: 0.85rem; color: var(--text-muted);">Choose <strong>Overwrite &amp; Save</strong> to replace those file(s), or <strong>Cancel</strong> to leave existing files untouched.</p>
+            </div>
+          `,
+          confirmText: "Overwrite & Save",
+          cancelText: "Cancel",
+          confirmVariant: "danger",
+          onConfirm: async () => {
+            await executeApplyTestFilesProposal(proposalId, needsOverwriteConfirm);
+          },
+        });
+      }
+    }
+  }
+
+  if (factoryApplyTestFilesBtn) {
+    factoryApplyTestFilesBtn.addEventListener("click", async () => {
+      const testingState = activeFactoryProject ? activeFactoryProject.testing_state : null;
+      const pendingFiles = testingState ? testingState.pending_test_file_proposal : null;
+      if (!activeFactoryProject || !pendingFiles) return;
+      if (pendingFiles.stale || pendingFiles.status === "stale") return;
+      await executeApplyTestFilesProposal(pendingFiles.proposal_id, []);
+    });
+  }
+
+  if (testingRefreshPresetsBtn) {
+    testingRefreshPresetsBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+      const dirVal = testingWorkdirInput ? testingWorkdirInput.value.trim() || "." : ".";
+      await loadTestingPresets(activeFactoryProject.id, dirVal);
+    });
+  }
+
+  if (testingApplyWorkdirBtn) {
+    testingApplyWorkdirBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+      const dirVal = testingWorkdirInput ? testingWorkdirInput.value.trim() || "." : ".";
+      await loadTestingPresets(activeFactoryProject.id, dirVal);
+    });
+  }
+
+  if (testingWorkdirInput) {
+    testingWorkdirInput.addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (!activeFactoryProject || isFactoryBusy) return;
+        const dirVal = testingWorkdirInput.value.trim() || ".";
+        await loadTestingPresets(activeFactoryProject.id, dirVal);
+      }
+    });
+    testingWorkdirInput.addEventListener("input", () => {
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      updateRunTestsButtonState();
+    });
+  }
+
+  if (testingPresetSelect) {
+    testingPresetSelect.addEventListener("change", () => {
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      updateTestingCommandPreview();
+    });
+  }
+
+  if (testingApproveExecCheckbox) {
+    testingApproveExecCheckbox.addEventListener("change", () => {
+      updateRunTestsButtonState();
+    });
+  }
+
+  // Explicitly Approve & Execute One Allowlisted Test Run
+  if (factoryRunTestsBtn) {
+    factoryRunTestsBtn.addEventListener("click", async () => {
+      const testingState = activeFactoryProject ? activeFactoryProject.testing_state : null;
+      const plan = testingState ? testingState.current_plan : null;
+      const preset = getSelectedTestingPreset();
+      if (
+        !activeFactoryProject ||
+        !plan ||
+        plan.stale ||
+        !plan.approved ||
+        !preset ||
+        !preset.available ||
+        !testingApproveExecCheckbox ||
+        !testingApproveExecCheckbox.checked ||
+        isFactoryBusy
+      ) {
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading(`Running approved test preset (${preset.command_display})...`);
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/testing/run`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({
+              plan_id: plan.plan_id,
+              preset_id: preset.preset_id,
+              working_dir: preset.working_dir || ".",
+              expected_command: preset.command_display,
+              approved_execution: true,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Test execution failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        testingPresetsProjectId = null;
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+
+        const runResult = activeFactoryProject.testing_state
+          ? activeFactoryProject.testing_state.last_run
+          : null;
+        const durationSec = runResult ? ((runResult.duration_ms || 0) / 1000).toFixed(2) : "0.00";
+        if (runResult && runResult.status === "passed") {
+          showFactorySuccess(
+            `Approved test suite passed (exit code ${runResult.exit_code}, ${durationSec}s).`
+          );
+        } else if (runResult && runResult.status === "timed_out") {
+          showFactoryError("Approved test run timed out before finishing.");
+        } else if (runResult && runResult.status === "not_run") {
+          showFactoryError(
+            "Test runner completed without executing any tests (0 tests run)."
+          );
+        } else {
+          showFactoryError(
+            `Approved test suite failed (exit code ${runResult ? runResult.exit_code : "unknown"}). Check actual output below.`
+          );
+        }
+      } catch (err) {
+        console.error("Run tests error:", err);
+        showFactoryError(err.message || "Failed to execute tests.");
+      } finally {
+        if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
     });
   }
 
@@ -3746,7 +5275,10 @@ document.addEventListener("DOMContentLoaded", () => {
     openFactoryProject,
     renderDesignSection,
     renderCodingSection,
+    renderTestingSection,
     executeApplyCodingProposal,
+    executeApplyTestFilesProposal,
+    loadTestingPresets,
     parseDesignFormPayload,
     viewWorkspaceFile,
     backToFileListView,

@@ -2255,6 +2255,232 @@ body {
 }
 
 /* ==========================================================================
+   Testing Agent (Stage 4) Styles
+   ========================================================================== */
+
+.testing-cases-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.testing-case-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background-color: var(--bg-surface-elevated);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.testing-case-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.testing-case-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.testing-case-id {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-color);
+  background-color: rgba(88, 166, 255, 0.12);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.testing-case-title {
+  font-weight: 600;
+  color: var(--text-heading);
+  font-size: 0.9rem;
+}
+
+.testing-case-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.testing-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.testing-meta-field {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 7px 9px;
+}
+
+.testing-meta-field strong {
+  display: block;
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+}
+
+.testing-case-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.stage-status-pill.status-passed {
+  background-color: rgba(46, 160, 67, 0.18);
+  color: #3fb950;
+  border-color: #2ea043;
+}
+
+.stage-status-pill.status-timed-out,
+.stage-status-pill.status-not-run {
+  background-color: rgba(210, 153, 34, 0.18);
+  color: #d29922;
+  border-color: #d29922;
+}
+
+.stage-status-pill.status-automated {
+  background-color: rgba(88, 166, 255, 0.15);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.stage-status-pill.status-manual {
+  background-color: rgba(139, 148, 158, 0.16);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+.testing-exec-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.testing-exec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.factory-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
+.testing-workdir-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.testing-workdir-row .factory-input {
+  flex: 1;
+}
+
+.testing-command-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.testing-command-pre {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.testing-warning-box {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid #d29922;
+  background-color: rgba(210, 153, 34, 0.12);
+  color: var(--text-heading);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.testing-notice-box {
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.86rem;
+}
+
+.testing-notice-box p {
+  margin: 0;
+}
+
+.testing-approval-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.testing-confirm-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-heading);
+  cursor: pointer;
+  flex: 1;
+  min-width: 240px;
+}
+
+.testing-confirm-label input[type="checkbox"] {
+  margin-top: 3px;
+}
+
+.testing-output-pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
 

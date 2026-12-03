@@ -33,7 +33,7 @@ PyCraft/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
 │   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
-│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding roles, and stage gates
+│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding/Testing roles, and stage gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
 │       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
@@ -49,7 +49,8 @@ PyCraft/
 │   ├── test_interface_and_fix.py # UI contracts & workspace preview tests
 │   ├── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
 │   ├── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
-│   └── test_factory_phase3.py    # Automated test suite for Factory Phase 3 & Coding Agent
+│   ├── test_factory_phase3.py    # Automated test suite for Factory Phase 3 & Coding Agent
+│   └── test_factory_phase4.py    # Automated test suite for Factory Phase 4 & Testing Agent
 ├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
@@ -482,6 +483,41 @@ In **Factory Phase 3**, any project with **explicitly approved requirements and 
 4. Click **Cancel Proposal** once to verify cancellation leaves workspace untouched, then prepare again and click **Approve & Apply Changes**.
 5. Verify Workspace updates automatically, preview the newly written file, and confirm preparing an update to that existing file triggers an explicit overwrite confirmation dialog before writing.
 6. Refresh the page and verify persisted task status and changed file records remain intact.
+
+---
+
+## Software Factory — Phase 4: Testing Agent
+
+In **Factory Phase 4**, any project with **explicitly approved requirements and a current approved design** unlocks a specialist **Testing Agent** (`Testing Agent`) that prepares a traceable test plan, proposes optional automated test files for review before saving, and runs only allowlisted test commands after separate per-run user approval.
+
+### Three Separate Explicit Approvals
+1. **Approve Test Plan (`POST /factory/projects/{id}/testing/plan/approve`):** Reviews the structured objective, summary, traceable test cases (`TC-*` mapped to `requirement_or_task_ref`, `setup_inputs`, `steps`, `expected_result`, `priority`, and `manual`/`automated` type). Approving the plan does NOT save files or run commands.
+2. **Approve & Save Test Files (`POST /factory/projects/{id}/testing/files/apply` or `.../cancel`):** Proposed test files remain pending outside `workspace/` until inspected and explicitly saved through `app/workspace.py` containment and overwrite confirmation (`HTTP 409 overwrite_confirmation_required`). Saving test files does NOT run tests automatically.
+3. **Approve & Run Tests (`POST /factory/projects/{id}/testing/run`):** Before running any test, the UI shows the exact allowlisted preset command, workspace-relative working directory, and execution notice. Every execution requires a fresh explicit confirmation (`approved_execution: true` and matching `expected_command`).
+
+### Safe Test Execution & Stack Support
+- **Same Configured Model:** The Testing Agent is a distinct specialist role using your configured Gemini model (`GEMINI_MODEL`) — not a separate model.
+- **No Arbitrary Shell Commands:** PyCraft never executes model-supplied strings or invokes a shell (`shell=False`). Only allowlisted runner presets are available:
+  - **Python** (`*.py` / `pyproject.toml` / `requirements.txt` detected in workspace): `python_unittest` (`<venv python> -m unittest discover -v`) and, when installed in the environment, `python_pytest` (`<venv python> -m pytest`).
+  - **Node** (`package.json` / `*.js` / `*.ts` with supported local Node): `node_test` (`node --test`).
+  - **Static Web (`index.html` / CSS / unsupported stack):** No CLI preset is offered; the UI displays the manual/traceable Test Plan clearly and keeps test execution unavailable.
+- **Execution Bounds & Environment Hygiene:** Working directory is canonicalized and verified inside `PYCRAFT_WORKSPACE`, `GEMINI_API_KEY` is stripped from the subprocess environment, runs time out after `20` seconds, captured output is capped at `16,000` characters (flagging truncation accurately), zero-test runs (`Ran 0 tests` / `collected 0 items`) are reported as `not_run` (never falsely marked `passed`), and failures never trigger automatic code edits. *(Workspace path checks are not a complete OS sandbox — always inspect code and the displayed command before approving a run.)*
+- **Live Staleness Detection & Scope Limit:** Changes to requirements, design, Coding apply runs, or workspace files (tracked via content hashes) mark test plans and prior results `stale`. **Debugging** is shown as the next planned stage and remains unavailable (`HTTP 501 Not Implemented`) in Phase 4.
+
+### Factory Phase 4 API Endpoints
+- `GET /factory/projects/{project_id}/testing/presets?working_dir=.` — Inspect detected stack and supported allowlisted test presets.
+- `POST /factory/projects/{project_id}/testing/plan/generate` — Generate a traceable `TestPlanRecord` (and optional pending test files) for one task (`{ "task_id": "TASK-1" }`).
+- `POST /factory/projects/{project_id}/testing/plan/approve` — Explicitly approve the generated test plan (`{ "plan_id": "...", "approved": true }`).
+- `POST /factory/projects/{project_id}/testing/files/cancel` — Cancel pending automated test files without modifying workspace files.
+- `POST /factory/projects/{project_id}/testing/files/apply` — Explicitly approve and write proposed test files (`proposal_id`, `approved`, `confirmed_overwrite_paths`).
+- `POST /factory/projects/{project_id}/testing/run` — Execute one allowlisted preset after explicit per-run approval (`plan_id`, `preset_id`, `working_dir`, `expected_command`, `approved_execution`).
+
+### Manual Verification Steps (Phase 4 Browser Walkthrough)
+1. Start the server (`.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`), open a project with approved requirements/design (and preferably an implemented Coding task), and scroll to **Testing & Safe Verification**.
+2. Select a task and click **Generate Test Plan**. Verify workspace file count does NOT change while inspecting the traceable test cases and any proposed test file contents.
+3. Click **Approve Test Plan**, then review any pending test files and click **Approve & Save Test Files** (confirm overwrite if replacing an existing test file).
+4. Inspect the detected stack, allowlisted command preview, workspace working directory, and warning notice; tick the explicit approval box and click **Approve & Run Tests** to see real exit code and stdout/stderr output.
+5. Refresh the page to confirm plan/run persistence, and edit a source file in Workspace to verify prior test plans/runs immediately switch to **Stale**.
 
 ---
 

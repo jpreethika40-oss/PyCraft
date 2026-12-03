@@ -482,12 +482,23 @@
                       </div>
                       <div id="factory-testing-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
-                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-label">Stage 4</span>
                           <span class="stage-step-name">4. Testing</span>
                         </div>
-                        <p id="factory-testing-stage-note" class="stage-step-desc">Planned next stage (unavailable).</p>
+                        <p id="factory-testing-stage-note" class="stage-step-desc">Locked until design is approved.</p>
                         <button type="button" id="factory-advance-testing-btn" class="stage-locked-btn" disabled>
-                          Testing Stage Unavailable
+                          Testing Stage Locked
+                        </button>
+                      </div>
+                      <div id="factory-debugging-stage-card" class="stage-step-card stage-locked">
+                        <div class="stage-step-header">
+                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-name">5. Debugging</span>
+                        </div>
+                        <p id="factory-debugging-stage-note" class="stage-step-desc">Planned next stage (unavailable).
+                        </p>
+                        <button type="button" id="factory-advance-debugging-btn" class="stage-locked-btn" disabled>
+                          Debugging Stage Unavailable
                         </button>
                       </div>
                     </div>
@@ -877,6 +888,222 @@
                         <div id="coding-proposal-notes-block" class="req-block" hidden>
                           <h4>Reviewer Notes</h4>
                           <ul id="coding-proposal-notes" class="req-list"></ul>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Specialist Stage 4: Testing Agent -->
+                  <div id="factory-testing-card" class="factory-req-card">
+                    <div class="factory-req-header">
+                      <div class="factory-req-title-group">
+                        <div class="factory-req-title-row">
+                          <h3 class="factory-section-heading">Testing &amp; Safe Verification</h3>
+                          <span id="factory-testing-status-badge"
+                            class="stage-status-pill status-not-generated">Locked</span>
+                        </div>
+                        <span id="factory-testing-meta" class="factory-meta-text">Requires approved requirements and
+                          approved non-stale design</span>
+                      </div>
+                      <div class="factory-req-actions">
+                        <button type="button" id="factory-generate-test-plan-btn" class="factory-primary-btn"
+                          disabled>Generate Test Plan</button>
+                      </div>
+                    </div>
+
+                    <div id="factory-testing-stale-banner" class="factory-stale-banner" hidden>
+                      <span class="stale-icon">!</span>
+                      <span id="factory-testing-stale-text">
+                        Workspace source code, design, or requirements changed after this test plan or test run.
+                        Re-generate or re-approve before relying on prior test results.
+                      </span>
+                    </div>
+
+                    <div id="factory-testing-locked" class="factory-empty-req">
+                      <p>The Testing stage unlocks only after <strong>Requirements</strong> and <strong>Design</strong>
+                        are both approved and non-stale.</p>
+                    </div>
+
+                    <div id="factory-testing-unlocked" class="coding-workspace-body" hidden>
+                      <!-- Select Implemented Task to Test -->
+                      <div class="coding-task-selector">
+                        <div class="coding-selector-header">
+                          <span class="factory-label">1. Select Task or Feature to Test</span>
+                          <span id="testing-selected-task-summary" class="factory-meta-text">Select a task below</span>
+                        </div>
+                        <div id="factory-testing-task-list" class="coding-task-pills"></div>
+                      </div>
+
+                      <!-- Empty Test Plan Prompt -->
+                      <div id="factory-testing-plan-empty" class="factory-empty-req">
+                        <p>Select a task above and click <strong>Generate Test Plan</strong> to prepare traceable manual
+                          and automated test cases without modifying workspace files.</p>
+                      </div>
+
+                      <!-- Active Traceable Test Plan -->
+                      <div id="factory-testing-plan-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 id="testing-plan-heading" class="coding-proposal-heading">Test Plan</h4>
+                              <span id="testing-plan-status-badge" class="stage-status-pill status-draft">Draft</span>
+                            </div>
+                            <span id="testing-plan-meta" class="factory-meta-text"></span>
+                          </div>
+                          <div class="coding-proposal-actions">
+                            <button type="button" id="factory-approve-test-plan-btn" class="factory-approve-btn"
+                              disabled>
+                              Approve Test Plan
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Test Objective</h4>
+                          <p id="testing-plan-objective" class="req-paragraph"></p>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Plan Summary</h4>
+                          <p id="testing-plan-summary" class="req-paragraph"></p>
+                        </div>
+
+                        <div id="testing-plan-context-block" class="req-block" hidden>
+                          <h4>Workspace Files Safely Read as Context</h4>
+                          <ul id="testing-plan-context-files" class="req-list coding-mono-list"></ul>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Traceable Test Cases</h4>
+                          <div id="testing-plan-cases-list" class="testing-cases-list"></div>
+                        </div>
+
+                        <div id="testing-plan-notes-block" class="req-block" hidden>
+                          <h4>Testing Agent Notes</h4>
+                          <ul id="testing-plan-notes" class="req-list"></ul>
+                        </div>
+                      </div>
+
+                      <!-- Test File Save Result Report -->
+                      <div id="factory-testing-files-report" class="coding-apply-report" hidden>
+                        <div class="coding-report-header">
+                          <strong id="testing-files-report-title">Test File Save Report</strong>
+                          <span id="testing-files-report-badge" class="stage-status-pill"></span>
+                        </div>
+                        <p id="testing-files-report-message" class="coding-report-message"></p>
+                        <div id="testing-files-report-lists" class="coding-report-lists"></div>
+                      </div>
+
+                      <!-- Pending Proposed Automated Test Files -->
+                      <div id="factory-testing-files-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 id="testing-files-heading" class="coding-proposal-heading">Proposed Automated Test
+                                Files</h4>
+                              <span id="testing-files-status-badge"
+                                class="stage-status-pill status-proposal-ready">Pending Review</span>
+                            </div>
+                            <span id="testing-files-meta" class="factory-meta-text">Review full proposed test file
+                              contents before writing to workspace.</span>
+                          </div>
+                          <div class="coding-proposal-actions">
+                            <button type="button" id="factory-cancel-test-files-btn" class="modal-btn secondary-btn"
+                              disabled>
+                              Cancel Test Files
+                            </button>
+                            <button type="button" id="factory-apply-test-files-btn" class="factory-approve-btn"
+                              disabled>
+                              Approve &amp; Save Test Files
+                            </button>
+                          </div>
+                        </div>
+                        <div id="testing-proposed-files-list" class="coding-files-list"></div>
+                      </div>
+
+                      <!-- Safe Allowlisted Test Execution -->
+                      <div id="factory-testing-execution-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 class="coding-proposal-heading">Safe Test Execution (Allowlisted Runners Only)</h4>
+                              <span id="testing-stack-badge" class="stage-status-pill status-not-generated">Checking
+                                Stack</span>
+                            </div>
+                            <span id="testing-stack-reason" class="factory-meta-text">Inspecting workspace
+                              stack...</span>
+                          </div>
+                          <div class="coding-proposal-actions">
+                            <button type="button" id="testing-refresh-presets-btn" class="viewer-nav-btn">Refresh
+                              Stack</button>
+                          </div>
+                        </div>
+
+                        <div id="testing-exec-unavailable-box" class="testing-notice-box" hidden>
+                          <p id="testing-exec-unavailable-text"></p>
+                        </div>
+
+                        <div id="testing-exec-controls" class="testing-exec-controls" hidden>
+                          <div class="testing-exec-grid">
+                            <label class="design-field-label">
+                              Supported Test Runner Preset
+                              <select id="testing-preset-select" class="factory-select"></select>
+                            </label>
+                            <label class="design-field-label">
+                              Workspace Working Directory
+                              <div class="testing-workdir-row">
+                                <input type="text" id="testing-workdir-input" class="factory-input" value="."
+                                  maxlength="200" placeholder="." />
+                                <button type="button" id="testing-apply-workdir-btn" class="viewer-nav-btn">Verify
+                                  Dir</button>
+                              </div>
+                            </label>
+                          </div>
+
+                          <div class="req-block">
+                            <h4>Exact Command &amp; Directory Preview</h4>
+                            <div class="testing-command-meta">
+                              <span>Working Dir: <code id="testing-workdir-display">.</code></span>
+                            </div>
+                            <pre class="viewer-pre testing-command-pre"><code id="testing-command-preview"></code></pre>
+                          </div>
+
+                          <p id="testing-execution-warning" class="testing-warning-box"></p>
+
+                          <div class="testing-approval-bar">
+                            <label class="testing-confirm-label">
+                              <input type="checkbox" id="testing-approve-exec-checkbox" />
+                              <span>I have reviewed the exact command and working directory above and explicitly approve
+                                running these tests for this single execution.</span>
+                            </label>
+                            <button type="button" id="factory-run-tests-btn" class="factory-primary-btn" disabled>
+                              Approve &amp; Run Tests
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Latest Test Run Output & History -->
+                      <div id="factory-testing-results-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 class="coding-proposal-heading">Test Run Result</h4>
+                              <span id="testing-run-status-badge" class="stage-status-pill">Not Run</span>
+                            </div>
+                            <span id="testing-run-meta" class="factory-meta-text"></span>
+                          </div>
+                        </div>
+                        <div class="testing-command-meta">
+                          <span>Executed Command: <code id="testing-run-command-label"></code></span>
+                        </div>
+                        <p id="testing-run-flags-note" class="testing-warning-box" hidden></p>
+                        <pre id="testing-run-output-pre"
+                          class="viewer-pre testing-output-pre"><code id="testing-run-output-code"></code></pre>
+
+                        <div id="testing-run-history-block" class="req-block" hidden>
+                          <h4>Recent Run History</h4>
+                          <ul id="testing-run-history-list" class="req-list coding-mono-list"></ul>
                         </div>
                       </div>
                     </div>

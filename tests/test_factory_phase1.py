@@ -447,7 +447,7 @@ class FactoryInterfaceAndPreservationTests(unittest.TestCase):
         js = self.client.get("/static/app.js").text
         self.assertIn("showFactoryView", js)
         self.assertIn("/factory/projects", js)
-        self.assertIn("Not implemented in Phase 3", js)
+        self.assertIn("Not implemented in Phase 4", js)
 
 
 if __name__ == "__main__":

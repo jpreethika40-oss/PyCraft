@@ -31,7 +31,10 @@ from app.factory import (
     ApproveAndApplyProposalRequest,
     ApproveDesignRequest,
     ApproveRequirementsRequest,
+    ApproveTestFilesRequest,
+    ApproveTestPlanRequest,
     CancelCodingProposalRequest,
+    CancelTestFilesRequest,
     CodingApplyError,
     CodingProposalStaleError,
     DesignDraft,
@@ -43,28 +46,41 @@ from app.factory import (
     FactoryUpstreamError,
     GenerateCodingProposalRequest,
     GenerateRequirementsRequest,
+    GenerateTestPlanRequest,
     OverwriteConfirmationRequiredError,
     ProjectCreateRequest,
     ProjectUpdateRequest,
     RequirementsDraft,
+    RunTestsRequest,
     StageAccessResponse,
     StageNotApprovedError,
     StageNotImplementedError,
+    TestExecutionBlockedError,
+    TestPresetsResponse,
+    TestingStaleError,
     apply_coding_proposal,
+    apply_test_file_proposal,
     approve_project_design,
     approve_project_requirements,
+    approve_testing_plan,
     cancel_coding_proposal,
+    cancel_test_file_proposal,
     check_next_stage_access,
     create_project,
+    detect_workspace_test_environment,
     generate_coding_proposal_draft,
     generate_design_draft,
     generate_requirements_draft,
+    generate_testing_plan_draft,
     get_project,
     list_projects,
     prepare_coding_task_context,
+    prepare_testing_task_context,
+    run_approved_test_suite,
     save_generated_coding_proposal,
     save_generated_design,
     save_generated_requirements,
+    save_generated_testing_plan,
     update_project_design,
     update_project_details,
     update_project_requirements,
@@ -670,16 +686,18 @@ async def chat_endpoint(request: Request, payload: ChatRequest):
 
 
 # ---------------------------------------------------------------------------
-# Factory Endpoints: Projects, Requirements Analyst (Phase 1) & Design Agent (Phase 2)
+# Factory Endpoints: Projects, Requirements (1), Design (2), Coding (3) & Testing (4)
 # ---------------------------------------------------------------------------
 
 def _handle_factory_storage_error(exc: Exception, project_id: str = "") -> HTTPException:
     """Map Factory domain exceptions to safe HTTP status codes without leaking paths or secrets."""
+    if isinstance(exc, TestExecutionBlockedError):
+        return HTTPException(status_code=exc.status_code, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, PermissionError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    if isinstance(exc, (StageNotApprovedError, DesignStaleError, CodingProposalStaleError)):
+    if isinstance(exc, (StageNotApprovedError, DesignStaleError, CodingProposalStaleError, TestingStaleError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, StageNotImplementedError):
         return HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(exc))
@@ -1039,6 +1057,194 @@ async def apply_factory_coding_endpoint(
         raise _handle_factory_storage_error(exc, project_id)
 
 
+@app.get(
+    "/factory/projects/{project_id}/testing/presets",
+    response_model=TestPresetsResponse,
+    summary="Inspect supported allowlisted test runner presets for the workspace",
+    tags=["factory"],
+)
+async def get_factory_testing_presets_endpoint(
+    project_id: str,
+    working_dir: str = Query(default="."),
+):
+    """
+    Detect the project stack inside the configured workspace and return only
+    supported allowlisted test runner presets and exact preview commands.
+    """
+    try:
+        project = get_project(project_id)
+        return detect_workspace_test_environment(working_dir=working_dir, project=project)
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/testing/plan/generate",
+    response_model=FactoryProject,
+    summary="Generate a traceable test plan and optional pending test files for a task",
+    tags=["factory"],
+)
+async def generate_factory_testing_plan_endpoint(
+    project_id: str,
+    payload: GenerateTestPlanRequest,
+):
+    """
+    Use PyCraft's Testing Agent specialist role (running on the configured Gemini model)
+    to prepare a structured, traceable test plan (and optional pending test files) for ONE
+    task from the approved design without modifying workspace files or running tests.
+    """
+    try:
+        project, selected_task, all_workspace_files, context_files = prepare_testing_task_context(
+            project_id=project_id,
+            task_id=payload.task_id,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+    try:
+        draft = await generate_testing_plan_draft(
+            project=project,
+            task=selected_task,
+            all_workspace_files=all_workspace_files,
+            context_files=context_files,
+        )
+    except Exception as exc:
+        raise _handle_factory_ai_error(exc, "Testing Agent", project_id)
+
+    try:
+        return save_generated_testing_plan(
+            project_id=project_id,
+            task_id=selected_task.id,
+            draft=draft,
+            context_files_read=list(context_files.keys()),
+            expected_requirements_approved_at=project.approved_at,
+            expected_design_approved_at=project.design_approved_at,
+        )
+    except Exception as exc:
+        if isinstance(exc, FactoryOutputError):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            )
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/testing/plan/approve",
+    response_model=FactoryProject,
+    summary="Explicitly approve the current generated test plan",
+    tags=["factory"],
+)
+async def approve_factory_testing_plan_endpoint(
+    project_id: str,
+    payload: ApproveTestPlanRequest,
+):
+    """Explicitly approve the active generated test plan (does not save files or run tests)."""
+    try:
+        return approve_testing_plan(
+            project_id=project_id,
+            plan_id=payload.plan_id,
+            approved=payload.approved,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/testing/files/cancel",
+    response_model=FactoryProject,
+    summary="Cancel pending automated test file changes without writing to workspace",
+    tags=["factory"],
+)
+async def cancel_factory_testing_files_endpoint(
+    project_id: str,
+    payload: CancelTestFilesRequest | None = Body(default=None),
+):
+    """Cancel pending proposed test files without modifying workspace files."""
+    try:
+        return cancel_test_file_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id if payload else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/testing/files/apply",
+    response_model=ApplyCodingProposalResponse,
+    summary="Approve and write the exact proposed test files to the workspace",
+    tags=["factory"],
+)
+async def apply_factory_testing_files_endpoint(
+    project_id: str,
+    payload: ApproveTestFilesRequest,
+):
+    """
+    Explicitly approve and apply the pending proposed test files via safe workspace tools.
+    Respects existing-file overwrite confirmation rules and never auto-executes tests.
+    """
+    try:
+        return apply_test_file_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id,
+            approved=payload.approved,
+            confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
+        )
+    except OverwriteConfirmationRequiredError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": str(exc),
+                "conflict_type": "overwrite_confirmation_required",
+                "existing_files": exc.existing_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except CodingApplyError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": str(exc),
+                "status": exc.apply_status,
+                "conflict_type": "apply_failed",
+                "applied_files": [item.model_dump() for item in exc.applied_files],
+                "failed_files": [item.model_dump() for item in exc.failed_files],
+                "skipped_files": exc.skipped_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/testing/run",
+    response_model=FactoryProject,
+    summary="Explicitly approve and run one allowlisted test command inside the workspace",
+    tags=["factory"],
+)
+async def run_factory_testing_endpoint(
+    project_id: str,
+    payload: RunTestsRequest,
+):
+    """
+    Execute an allowlisted test preset after explicit per-run approval, workspace cwd validation,
+    plan/file-approval verification, and exact expected_command verification.
+    """
+    try:
+        return await run_approved_test_suite(
+            project_id=project_id,
+            plan_id=payload.plan_id,
+            preset_id=payload.preset_id,
+            working_dir=payload.working_dir,
+            expected_command=payload.expected_command,
+            approved_execution=payload.approved_execution,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
 @app.post(
     "/factory/projects/{project_id}/stages/{stage_name}",
     response_model=StageAccessResponse,
@@ -1050,8 +1256,9 @@ async def advance_factory_stage_endpoint(project_id: str, stage_name: str):
     Enforce the Factory stage gates:
     - 'design' requires approved requirements (returns HTTP 409 otherwise, 200 when ready).
     - 'coding' requires both approved requirements and approved non-stale design (200 when ready).
-    - Later stages ('testing', 'debugging', 'documentation') require approved requirements and
-      design (409 otherwise) and return HTTP 501 in Phase 3.
+    - 'testing' requires both approved requirements and approved non-stale design (200 when ready).
+    - Later stages ('debugging', 'documentation') require approved requirements and
+      design (409 otherwise) and return HTTP 501 in Phase 4.
     """
     try:
         return check_next_stage_access(project_id=project_id, stage_name=stage_name)

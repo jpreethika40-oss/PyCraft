@@ -564,7 +564,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         res_draft_design = self.client.post(f"/factory/projects/{proj_id}/stages/coding")
         self.assertEqual(res_draft_design.status_code, 409)
 
-        # Design approved -> design & coding gates return 200, testing returns 501 (not implemented in Phase 3)
+        # Design approved -> design, coding & testing gates return 200; debugging returns 501 (not implemented in Phase 4)
         self.client.post(f"/factory/projects/{proj_id}/design/approve", json={"approved": True})
 
         res_design_gate = self.client.post(f"/factory/projects/{proj_id}/stages/design")
@@ -576,7 +576,11 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertTrue(res_coding_gate.json()["allowed"])
 
         res_testing_gate = self.client.post(f"/factory/projects/{proj_id}/stages/testing")
-        self.assertEqual(res_testing_gate.status_code, 501)
+        self.assertEqual(res_testing_gate.status_code, 200)
+        self.assertTrue(res_testing_gate.json()["allowed"])
+
+        res_debugging_gate = self.client.post(f"/factory/projects/{proj_id}/stages/debugging")
+        self.assertEqual(res_debugging_gate.status_code, 501)
 
         # Workspace stays untouched
         self.assertEqual(list(Path(self.workspace_dir).iterdir()), [])
@@ -713,7 +717,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertIn("/design/generate", js)
         self.assertIn("/design/approve", js)
         self.assertIn("designViewMermaid.textContent = mermaidSource", js)
-        self.assertIn("Testing Stage (Not implemented in Phase 3)", js)
+        self.assertIn("Debugging Stage (Not implemented in Phase 4)", js)
 
 
 if __name__ == "__main__":
