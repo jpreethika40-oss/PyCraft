@@ -472,13 +472,22 @@
                       </div>
                       <div id="factory-coding-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
-                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-label">Stage 3</span>
                           <span class="stage-step-name">3. Coding</span>
                         </div>
-                        <p id="factory-coding-stage-note" class="stage-step-desc">Locked until design is approved (not
-                          implemented yet).</p>
+                        <p id="factory-coding-stage-note" class="stage-step-desc">Locked until design is approved.</p>
                         <button type="button" id="factory-advance-coding-btn" class="stage-locked-btn" disabled>
-                          Coding Stage Unavailable
+                          Coding Stage Locked
+                        </button>
+                      </div>
+                      <div id="factory-testing-stage-card" class="stage-step-card stage-locked">
+                        <div class="stage-step-header">
+                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-name">4. Testing</span>
+                        </div>
+                        <p id="factory-testing-stage-note" class="stage-step-desc">Planned next stage (unavailable).</p>
+                        <button type="button" id="factory-advance-testing-btn" class="stage-locked-btn" disabled>
+                          Testing Stage Unavailable
                         </button>
                       </div>
                     </div>
@@ -645,7 +654,8 @@
                     <div id="factory-design-locked" class="factory-req-empty">
                       <p>Design stage is locked.</p>
                       <p class="factory-empty-hint">Explicitly approve your requirements above to unlock
-                        <strong>Generate Design</strong>.</p>
+                        <strong>Generate Design</strong>.
+                      </p>
                     </div>
 
                     <!-- Empty Design State (Unlocked, no draft yet) -->
@@ -762,6 +772,114 @@
                           Edits</button>
                       </div>
                     </form>
+                  </div>
+
+                  <!-- Coding Agent & Task-Based Proposal Card -->
+                  <div id="factory-coding-card" class="factory-card">
+                    <div class="factory-req-toolbar">
+                      <div>
+                        <div class="factory-design-heading-row">
+                          <h3 class="factory-section-heading">Task-Based Coding &amp; Change Review</h3>
+                          <span id="factory-coding-status-badge"
+                            class="stage-status-pill status-not-generated">Locked</span>
+                        </div>
+                        <p id="factory-coding-meta" class="factory-detail-meta"></p>
+                        <p class="factory-role-note">
+                          Prepared by the <strong>Coding Agent</strong> specialist role using your configured model (not
+                          a separate AI model), strictly from approved requirements, approved design, one selected task,
+                          and safely read workspace files.
+                        </p>
+                      </div>
+                      <div class="factory-req-actions">
+                        <button type="button" id="factory-propose-coding-btn" class="factory-primary-btn" disabled>
+                          Prepare Proposal
+                        </button>
+                      </div>
+                    </div>
+
+                    <!-- Stale Coding Warning Banner -->
+                    <div id="factory-coding-stale-banner" class="factory-stale-banner" role="alert" hidden>
+                      <strong>Coding State Out of Date (Stale):</strong>
+                      <span id="factory-coding-stale-text"></span>
+                    </div>
+
+                    <!-- Locked State (Requirements or Design not approved yet) -->
+                    <div id="factory-coding-locked" class="factory-req-empty">
+                      <p>Coding stage is locked.</p>
+                      <p class="factory-empty-hint">Explicitly approve both requirements and a current design above to
+                        select an implementation task and prepare code changes.</p>
+                    </div>
+
+                    <!-- Unlocked Coding Workspace -->
+                    <div id="factory-coding-unlocked" class="factory-coding-unlocked" hidden>
+                      <div class="req-block">
+                        <div class="coding-task-section-header">
+                          <h4>1. Select an Implementation Task</h4>
+                          <span id="coding-selected-task-summary" class="coding-selected-summary"></span>
+                        </div>
+                        <div id="factory-coding-task-list" class="coding-task-selector-list" role="radiogroup"
+                          aria-label="Approved Design Implementation Tasks"></div>
+                      </div>
+
+                      <!-- Partial / Failed Apply Report -->
+                      <div id="factory-coding-apply-report" class="coding-apply-report" role="status" hidden>
+                        <div class="coding-report-header">
+                          <h4 id="coding-report-title">Task Execution Summary</h4>
+                          <span id="coding-report-badge" class="stage-status-pill"></span>
+                        </div>
+                        <p id="coding-report-message" class="coding-report-message"></p>
+                        <div id="coding-report-lists" class="coding-report-lists"></div>
+                      </div>
+
+                      <!-- Empty Proposal State -->
+                      <div id="factory-coding-empty" class="factory-req-empty">
+                        <p>No pending coding proposal.</p>
+                        <p class="factory-empty-hint">Select one task above and click <strong>Prepare Proposal</strong>
+                          to inspect proposed changes before writing any files.</p>
+                      </div>
+
+                      <!-- Pending Proposal Inspection & Explicit Approval Panel -->
+                      <div id="factory-coding-proposal-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div>
+                            <div class="factory-design-heading-row">
+                              <h4 id="coding-proposal-task-heading">Change Proposal</h4>
+                              <span id="coding-proposal-status-badge" class="stage-status-pill status-draft">Proposal
+                                Ready for Review</span>
+                            </div>
+                            <p id="coding-proposal-meta" class="factory-detail-meta"></p>
+                          </div>
+                          <div class="factory-req-actions">
+                            <button type="button" id="factory-cancel-proposal-btn" class="modal-btn secondary-btn">
+                              Cancel Proposal
+                            </button>
+                            <button type="button" id="factory-apply-proposal-btn" class="factory-approve-btn">
+                              Approve &amp; Apply Changes
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Approach Explanation</h4>
+                          <p id="coding-proposal-approach" class="req-paragraph"></p>
+                        </div>
+
+                        <div id="coding-proposal-context-block" class="req-block" hidden>
+                          <h4>Workspace Files Safely Read as Context</h4>
+                          <ul id="coding-proposal-context-files" class="req-list coding-mono-list"></ul>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Proposed File Changes (Inspect Full Content Before Approving)</h4>
+                          <div id="coding-proposal-files-list" class="coding-files-list"></div>
+                        </div>
+
+                        <div id="coding-proposal-notes-block" class="req-block" hidden>
+                          <h4>Reviewer Notes</h4>
+                          <ul id="coding-proposal-notes" class="req-list"></ul>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

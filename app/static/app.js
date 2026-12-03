@@ -74,6 +74,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const factoryCodingStageCard = document.getElementById("factory-coding-stage-card");
   const factoryCodingStageNote = document.getElementById("factory-coding-stage-note");
   const factoryAdvanceCodingBtn = document.getElementById("factory-advance-coding-btn");
+  const factoryTestingStageCard = document.getElementById("factory-testing-stage-card");
+  const factoryTestingStageNote = document.getElementById("factory-testing-stage-note");
+  const factoryAdvanceTestingBtn = document.getElementById("factory-advance-testing-btn");
   const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
   const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
   const factoryDetailIdeaEditor = document.getElementById("factory-detail-idea-editor");
@@ -133,6 +136,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const designEditMermaid = document.getElementById("design-edit-mermaid");
   const factoryCancelDesignEditBtn = document.getElementById("factory-cancel-design-edit-btn");
   const factorySaveDesignBtn = document.getElementById("factory-save-design-btn");
+  const factoryCodingCard = document.getElementById("factory-coding-card");
+  const factoryCodingStatusBadge = document.getElementById("factory-coding-status-badge");
+  const factoryCodingMeta = document.getElementById("factory-coding-meta");
+  const factoryProposeCodingBtn = document.getElementById("factory-propose-coding-btn");
+  const factoryCodingStaleBanner = document.getElementById("factory-coding-stale-banner");
+  const factoryCodingStaleText = document.getElementById("factory-coding-stale-text");
+  const factoryCodingLocked = document.getElementById("factory-coding-locked");
+  const factoryCodingUnlocked = document.getElementById("factory-coding-unlocked");
+  const codingSelectedTaskSummary = document.getElementById("coding-selected-task-summary");
+  const factoryCodingTaskList = document.getElementById("factory-coding-task-list");
+  const factoryCodingApplyReport = document.getElementById("factory-coding-apply-report");
+  const codingReportTitle = document.getElementById("coding-report-title");
+  const codingReportBadge = document.getElementById("coding-report-badge");
+  const codingReportMessage = document.getElementById("coding-report-message");
+  const codingReportLists = document.getElementById("coding-report-lists");
+  const factoryCodingEmpty = document.getElementById("factory-coding-empty");
+  const factoryCodingProposalPanel = document.getElementById("factory-coding-proposal-panel");
+  const codingProposalTaskHeading = document.getElementById("coding-proposal-task-heading");
+  const codingProposalStatusBadge = document.getElementById("coding-proposal-status-badge");
+  const codingProposalMeta = document.getElementById("coding-proposal-meta");
+  const factoryCancelProposalBtn = document.getElementById("factory-cancel-proposal-btn");
+  const factoryApplyProposalBtn = document.getElementById("factory-apply-proposal-btn");
+  const codingProposalApproach = document.getElementById("coding-proposal-approach");
+  const codingProposalContextBlock = document.getElementById("coding-proposal-context-block");
+  const codingProposalContextFiles = document.getElementById("coding-proposal-context-files");
+  const codingProposalFilesList = document.getElementById("coding-proposal-files-list");
+  const codingProposalNotesBlock = document.getElementById("coding-proposal-notes-block");
+  const codingProposalNotes = document.getElementById("coding-proposal-notes");
 
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
@@ -206,6 +237,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let factoryProjects = [];
   let activeFactoryProjectId = null;
   let activeFactoryProject = null;
+  let selectedCodingTaskId = null;
+  let workspaceFilesCache = [];
   let isFactoryBusy = false;
 
   const STORAGE_KEYS = {
@@ -1013,6 +1046,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const data = await response.json();
       const files = Array.isArray(data.files) ? data.files : [];
+      workspaceFilesCache = files;
       const count = typeof data.count === "number" ? data.count : files.length;
 
       // Update file count badges in header and sidebar
@@ -1561,6 +1595,36 @@ document.addEventListener("DOMContentLoaded", () => {
       factoryAdvanceDesignBtn.disabled =
         busy || !activeFactoryProject || !activeFactoryProject.requirements_approved;
     }
+    const codingUnlocked = Boolean(
+      activeFactoryProject &&
+        activeFactoryProject.requirements_approved &&
+        activeFactoryProject.design_approved &&
+        !activeFactoryProject.design_stale &&
+        activeFactoryProject.design &&
+        Array.isArray(activeFactoryProject.design.implementation_tasks) &&
+        activeFactoryProject.design.implementation_tasks.length > 0
+    );
+    if (factoryAdvanceCodingBtn) {
+      factoryAdvanceCodingBtn.disabled = busy || !codingUnlocked;
+    }
+    if (factoryProposeCodingBtn) {
+      factoryProposeCodingBtn.disabled = busy || !codingUnlocked || !selectedCodingTaskId;
+    }
+    if (factoryCancelProposalBtn) {
+      factoryCancelProposalBtn.disabled =
+        busy || !activeFactoryProject || !activeFactoryProject.pending_coding_proposal;
+    }
+    if (factoryApplyProposalBtn) {
+      const pending = activeFactoryProject ? activeFactoryProject.pending_coding_proposal : null;
+      factoryApplyProposalBtn.disabled =
+        busy ||
+        !codingUnlocked ||
+        !pending ||
+        Boolean(pending.stale) ||
+        pending.status === "stale" ||
+        pending.status === "applied" ||
+        pending.status === "cancelled";
+    }
   }
 
   if (factorySuccessDismiss) factorySuccessDismiss.addEventListener("click", hideFactorySuccess);
@@ -1577,7 +1641,21 @@ document.addEventListener("DOMContentLoaded", () => {
     if (statusVal === "approved") return "Approved";
     if (statusVal === "stale") return "Stale";
     if (statusVal === "draft") return "Draft";
+    if (statusVal === "proposal_ready") return "Proposal";
+    if (statusVal === "applied") return "Applied";
+    if (statusVal === "partial_failure") return "Partial";
+    if (statusVal === "failed") return "Failed";
     return "New";
+  }
+
+  function formatCodingTaskStatusLabel(statusVal) {
+    if (statusVal === "proposal_ready") return "Proposal Ready for Review";
+    if (statusVal === "applied") return "Changes Applied ✓";
+    if (statusVal === "partial_failure") return "Partially Applied — Incomplete";
+    if (statusVal === "failed") return "Failed";
+    if (statusVal === "stale") return "Stale — Update Needed";
+    if (statusVal === "cancelled") return "Cancelled";
+    return "Planned";
   }
 
   function formatIsoTimestamp(isoStr) {
@@ -1623,12 +1701,21 @@ document.addEventListener("DOMContentLoaded", () => {
       nameSpan.textContent = proj.name;
 
       const statusSpan = document.createElement("span");
+      const hasCodingState = proj.coding_status && proj.coding_status !== "not_started";
       const hasDesignState = proj.design_status && proj.design_status !== "not_generated";
-      const badgeStatus = hasDesignState ? proj.design_status : proj.requirements_status || "not_generated";
+      const badgeStatus = hasCodingState
+        ? proj.coding_status
+        : hasDesignState
+          ? proj.design_status
+          : proj.requirements_status || "not_generated";
       statusSpan.className = `stage-status-pill status-${badgeStatus.replace(/_/g, "-")}`;
-      statusSpan.textContent = hasDesignState
-        ? `Design: ${formatShortStatusLabel(proj.design_status)}`
-        : formatShortStatusLabel(proj.requirements_status);
+      if (hasCodingState) {
+        statusSpan.textContent = `Coding: ${formatShortStatusLabel(proj.coding_status)}`;
+      } else if (hasDesignState) {
+        statusSpan.textContent = `Design: ${formatShortStatusLabel(proj.design_status)}`;
+      } else {
+        statusSpan.textContent = formatShortStatusLabel(proj.requirements_status);
+      }
 
       topDiv.appendChild(nameSpan);
       topDiv.appendChild(statusSpan);
@@ -1758,23 +1845,67 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    const codingUnlocked = Boolean(
+      p.requirements_approved && p.design_approved && !p.design_stale && p.design
+    );
+
     if (factoryCodingStageCard) {
-      factoryCodingStageCard.className = "stage-step-card stage-locked";
+      if (!codingUnlocked) {
+        factoryCodingStageCard.className = "stage-step-card stage-locked";
+      } else if (p.coding_status === "applied") {
+        factoryCodingStageCard.className = "stage-step-card stage-complete";
+      } else {
+        factoryCodingStageCard.className = "stage-step-card stage-active";
+      }
     }
 
     if (factoryCodingStageNote) {
-      factoryCodingStageNote.textContent =
-        p.design_approved && !p.design_stale
-          ? "Design approved! Coding is the next planned stage and is not implemented in Phase 2."
-          : "Approve design first before advancing. Coding is the next planned stage and is not implemented in Phase 2.";
+      if (!codingUnlocked) {
+        factoryCodingStageNote.textContent = "Approve both requirements and design first.";
+      } else if (p.coding_status === "stale") {
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Coding Stale (Regenerate Proposal)`;
+      } else if (p.pending_coding_proposal) {
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Proposal Ready (${p.pending_coding_proposal.task_id})`;
+      } else if (p.coding_status === "partial_failure" || p.coding_status === "failed") {
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Task Incomplete (Check Errors)`;
+      } else if (p.coding_status === "applied") {
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Changes Applied`;
+      } else {
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Ready (Select Task)`;
+      }
     }
 
     if (factoryAdvanceCodingBtn) {
-      factoryAdvanceCodingBtn.disabled = true;
-      factoryAdvanceCodingBtn.textContent =
-        p.design_approved && !p.design_stale
-          ? "Coding Stage (Not implemented in Phase 2)"
-          : "Coding Stage Unavailable";
+      factoryAdvanceCodingBtn.disabled = isFactoryBusy || !codingUnlocked;
+      if (!codingUnlocked) {
+        factoryAdvanceCodingBtn.className = "stage-locked-btn";
+        factoryAdvanceCodingBtn.textContent = "Coding Stage Locked";
+      } else if (p.pending_coding_proposal) {
+        factoryAdvanceCodingBtn.className = "stage-action-btn";
+        factoryAdvanceCodingBtn.textContent = "Review Pending Proposal";
+      } else {
+        factoryAdvanceCodingBtn.className = "stage-action-btn";
+        factoryAdvanceCodingBtn.textContent = "Open Coding Stage";
+      }
+    }
+
+    if (factoryTestingStageCard) {
+      factoryTestingStageCard.className = "stage-step-card stage-locked";
+    }
+
+    if (factoryTestingStageNote) {
+      factoryTestingStageNote.textContent =
+        p.coding_status === "applied"
+          ? "Changes applied! Testing is the next planned stage and is not implemented in Phase 3."
+          : "Testing is the next planned stage and is not implemented in Phase 3.";
+    }
+
+    if (factoryAdvanceTestingBtn) {
+      factoryAdvanceTestingBtn.disabled = true;
+      factoryAdvanceTestingBtn.textContent =
+        p.coding_status === "applied"
+          ? "Testing Stage (Not implemented in Phase 3)"
+          : "Testing Stage Unavailable";
     }
 
     // Idea view vs edit reset
@@ -1821,6 +1952,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     renderDesignSection(p);
+    renderCodingSection(p);
   }
 
   function renderDesignSection(p) {
@@ -2005,6 +2137,429 @@ document.addEventListener("DOMContentLoaded", () => {
         designViewMermaidBlock.hidden = true;
       }
     }
+  }
+
+  function renderCodingApplyReport(p, selectedTaskIdVal) {
+    if (!factoryCodingApplyReport || !codingReportBadge || !codingReportMessage || !codingReportLists) {
+      return;
+    }
+    const taskStates = p.coding_task_states && typeof p.coding_task_states === "object"
+      ? p.coding_task_states
+      : {};
+    const selectedState = selectedTaskIdVal ? taskStates[selectedTaskIdVal] : null;
+    const pending = p.pending_coding_proposal;
+
+    let reportData = null;
+    if (pending && (pending.status === "partial_failure" || pending.status === "failed")) {
+      reportData = {
+        status: pending.status,
+        title: `Task ${pending.task_id} Execution Report`,
+        message:
+          pending.status === "partial_failure"
+            ? "Some files were written before an error occurred. The task was NOT marked complete."
+            : "Applying proposed changes failed. No files were marked complete.",
+        applied: pending.applied_files || [],
+        failed: pending.failed_files || [],
+        skipped: pending.skipped_files || [],
+      };
+    } else if (selectedState && (selectedState.status === "partial_failure" || selectedState.status === "failed")) {
+      reportData = {
+        status: selectedState.status,
+        title: `Task ${selectedState.task_id} Execution Report`,
+        message: selectedState.last_error || "Applying proposed changes failed.",
+        applied: selectedState.applied_file_results || [],
+        failed: selectedState.failed_files || [],
+        skipped: selectedState.skipped_files || [],
+      };
+    } else if (selectedState && selectedState.status === "applied") {
+      reportData = {
+        status: "applied",
+        title: `Task ${selectedState.task_id} Changes Applied`,
+        message: `Recorded ${selectedState.files_changed ? selectedState.files_changed.length : 0} changed file(s) in workspace${selectedState.last_applied_at ? ` at ${formatIsoTimestamp(selectedState.last_applied_at)}` : ""}.`,
+        applied: selectedState.applied_file_results || [],
+        failed: [],
+        skipped: [],
+      };
+    }
+
+    if (!reportData) {
+      factoryCodingApplyReport.hidden = true;
+      codingReportLists.innerHTML = "";
+      return;
+    }
+
+    const isError = reportData.status === "partial_failure" || reportData.status === "failed";
+    factoryCodingApplyReport.className = `coding-apply-report ${isError ? "report-error" : "report-success"}`;
+    if (codingReportTitle) codingReportTitle.textContent = reportData.title;
+    codingReportBadge.className = `stage-status-pill status-${reportData.status.replace(/_/g, "-")}`;
+    codingReportBadge.textContent = formatCodingTaskStatusLabel(reportData.status);
+    codingReportMessage.textContent = reportData.message;
+
+    codingReportLists.innerHTML = "";
+
+    if (Array.isArray(reportData.applied) && reportData.applied.length > 0) {
+      const appliedTitle = document.createElement("strong");
+      appliedTitle.textContent = "Written to Workspace:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      reportData.applied.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path} (${f.operation || f.change_type}, ${formatBytes(f.bytes_written || 0)})`;
+        ul.appendChild(li);
+      });
+      codingReportLists.appendChild(appliedTitle);
+      codingReportLists.appendChild(ul);
+    }
+
+    if (Array.isArray(reportData.failed) && reportData.failed.length > 0) {
+      const failedTitle = document.createElement("strong");
+      failedTitle.textContent = "Failed Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      reportData.failed.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path}: ${f.error || "Write failed"}`;
+        ul.appendChild(li);
+      });
+      codingReportLists.appendChild(failedTitle);
+      codingReportLists.appendChild(ul);
+    }
+
+    if (Array.isArray(reportData.skipped) && reportData.skipped.length > 0) {
+      const skippedTitle = document.createElement("strong");
+      skippedTitle.textContent = "Skipped After Failure:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      reportData.skipped.forEach((path) => {
+        const li = document.createElement("li");
+        li.textContent = path;
+        ul.appendChild(li);
+      });
+      codingReportLists.appendChild(skippedTitle);
+      codingReportLists.appendChild(ul);
+    }
+
+    factoryCodingApplyReport.hidden = false;
+  }
+
+  function renderPendingCodingProposal(p, codingUnlocked) {
+    const pending = p.pending_coding_proposal;
+    if (!pending) {
+      if (factoryCodingProposalPanel) factoryCodingProposalPanel.hidden = true;
+      if (factoryCodingEmpty) factoryCodingEmpty.hidden = false;
+      return;
+    }
+
+    if (factoryCodingEmpty) factoryCodingEmpty.hidden = true;
+    if (factoryCodingProposalPanel) factoryCodingProposalPanel.hidden = false;
+
+    if (codingProposalTaskHeading) {
+      codingProposalTaskHeading.textContent = `${pending.task_id}: ${pending.task_title || pending.task_description || ""}`;
+    }
+
+    const proposalIsStale = Boolean(pending.stale) || pending.status === "stale" || !codingUnlocked;
+    if (codingProposalStatusBadge) {
+      const statusKey = proposalIsStale ? "stale" : (pending.status || "pending_review").replace(/_/g, "-");
+      codingProposalStatusBadge.className = `stage-status-pill status-${statusKey === "pending-review" ? "proposal-ready" : statusKey}`;
+      codingProposalStatusBadge.textContent = proposalIsStale
+        ? "Stale — Cannot Apply"
+        : pending.status === "pending_review"
+          ? "Proposal Ready for Review"
+          : formatCodingTaskStatusLabel(pending.status);
+    }
+
+    if (codingProposalMeta) {
+      const parts = [
+        `Proposal ${pending.proposal_id}`,
+        `Created ${formatIsoTimestamp(pending.created_at)}`,
+      ];
+      if (pending.based_on_design_approved_at) {
+        parts.push(`From Design Approval ${formatIsoTimestamp(pending.based_on_design_approved_at)}`);
+      }
+      codingProposalMeta.textContent = parts.join(" • ");
+    }
+
+    if (codingProposalApproach) {
+      codingProposalApproach.textContent = pending.approach_summary || "";
+    }
+
+    if (codingProposalContextBlock && codingProposalContextFiles) {
+      const ctxFiles = Array.isArray(pending.context_files_read) ? pending.context_files_read : [];
+      if (ctxFiles.length > 0) {
+        populateUlList(codingProposalContextFiles, ctxFiles, "");
+        codingProposalContextBlock.hidden = false;
+      } else {
+        codingProposalContextFiles.innerHTML = "";
+        codingProposalContextBlock.hidden = true;
+      }
+    }
+
+    if (codingProposalFilesList) {
+      codingProposalFilesList.innerHTML = "";
+      const files = Array.isArray(pending.files) ? pending.files : [];
+      files.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "coding-file-card";
+
+        const header = document.createElement("div");
+        header.className = "coding-file-card-header";
+
+        const pathGroup = document.createElement("div");
+        pathGroup.className = "coding-file-path-group";
+
+        const pathSpan = document.createElement("span");
+        pathSpan.className = "coding-file-path";
+        pathSpan.textContent = item.path || "";
+
+        const badgeSpan = document.createElement("span");
+        const existsInWs = workspaceFilesCache.includes(item.path);
+        const isUpdate = item.change_type === "update";
+        badgeSpan.className = `coding-change-badge ${isUpdate ? "badge-update" : "badge-create"}`;
+        if (!isUpdate && existsInWs) {
+          badgeSpan.textContent = "New (Exists on Disk — Overwrite Prompt)";
+        } else {
+          badgeSpan.textContent = isUpdate ? "Update Existing File" : "New File (Create)";
+        }
+
+        pathGroup.appendChild(pathSpan);
+        pathGroup.appendChild(badgeSpan);
+
+        const sizeSpan = document.createElement("span");
+        sizeSpan.className = "coding-file-size";
+        const byteCount = new TextEncoder().encode(item.content || "").length;
+        sizeSpan.textContent = formatBytes(byteCount);
+
+        header.appendChild(pathGroup);
+        header.appendChild(sizeSpan);
+
+        const reasonDiv = document.createElement("div");
+        reasonDiv.className = "coding-file-reason";
+        reasonDiv.textContent = `Reason: ${item.reason || ""}`;
+
+        const pre = document.createElement("pre");
+        pre.className = "viewer-pre coding-proposal-code";
+        const codeEl = document.createElement("code");
+        codeEl.className = "viewer-code";
+        codeEl.textContent = item.content || "";
+        pre.appendChild(codeEl);
+
+        card.appendChild(header);
+        card.appendChild(reasonDiv);
+        card.appendChild(pre);
+        codingProposalFilesList.appendChild(card);
+      });
+    }
+
+    if (codingProposalNotesBlock && codingProposalNotes) {
+      const notes = Array.isArray(pending.notes) ? pending.notes : [];
+      if (notes.length > 0) {
+        populateUlList(codingProposalNotes, notes, "");
+        codingProposalNotesBlock.hidden = false;
+      } else {
+        codingProposalNotes.innerHTML = "";
+        codingProposalNotesBlock.hidden = true;
+      }
+    }
+
+    if (factoryCancelProposalBtn) {
+      factoryCancelProposalBtn.disabled = isFactoryBusy;
+    }
+    if (factoryApplyProposalBtn) {
+      factoryApplyProposalBtn.disabled =
+        isFactoryBusy ||
+        proposalIsStale ||
+        pending.status === "applied" ||
+        pending.status === "cancelled";
+      factoryApplyProposalBtn.textContent = proposalIsStale
+        ? "Cannot Apply (Stale)"
+        : "Approve & Apply Changes";
+    }
+  }
+
+  function renderCodingSection(p) {
+    const tasks =
+      p.design && Array.isArray(p.design.implementation_tasks)
+        ? p.design.implementation_tasks
+        : [];
+    const codingUnlocked = Boolean(
+      p.requirements_approved && p.design_approved && !p.design_stale && p.design && tasks.length > 0
+    );
+
+    const taskStates =
+      p.coding_task_states && typeof p.coding_task_states === "object"
+        ? p.coding_task_states
+        : {};
+    const pending = p.pending_coding_proposal;
+
+    if (!tasks.some((t) => t.id === selectedCodingTaskId)) {
+      if (pending && tasks.some((t) => t.id === pending.task_id)) {
+        selectedCodingTaskId = pending.task_id;
+      } else if (p.selected_task_id && tasks.some((t) => t.id === p.selected_task_id)) {
+        selectedCodingTaskId = p.selected_task_id;
+      } else {
+        selectedCodingTaskId = tasks.length > 0 ? tasks[0].id : null;
+      }
+    }
+
+    const codingStatus = p.coding_status || "not_started";
+    const hasStaleCoding =
+      Boolean(pending && (pending.stale || pending.status === "stale")) ||
+      codingStatus === "stale" ||
+      Object.values(taskStates).some((st) => st && st.status === "stale");
+
+    if (factoryCodingStatusBadge) {
+      if (!codingUnlocked && !pending && codingStatus === "not_started") {
+        factoryCodingStatusBadge.className = "stage-status-pill status-not-generated";
+        factoryCodingStatusBadge.textContent = "Locked";
+      } else if (hasStaleCoding) {
+        factoryCodingStatusBadge.className = "stage-status-pill status-stale";
+        factoryCodingStatusBadge.textContent = "Stale — Review Needed";
+      } else if (pending && pending.status === "pending_review") {
+        factoryCodingStatusBadge.className = "stage-status-pill status-proposal-ready";
+        factoryCodingStatusBadge.textContent = `Proposal Ready (${pending.task_id})`;
+      } else if (codingStatus === "applied") {
+        factoryCodingStatusBadge.className = "stage-status-pill status-applied";
+        factoryCodingStatusBadge.textContent = "Changes Applied";
+      } else if (codingStatus === "partial_failure") {
+        factoryCodingStatusBadge.className = "stage-status-pill status-partial-failure";
+        factoryCodingStatusBadge.textContent = "Partial Failure";
+      } else if (codingStatus === "failed") {
+        factoryCodingStatusBadge.className = "stage-status-pill status-failed";
+        factoryCodingStatusBadge.textContent = "Failed";
+      } else {
+        factoryCodingStatusBadge.className = "stage-status-pill status-planned";
+        factoryCodingStatusBadge.textContent = "Ready — Select Task";
+      }
+    }
+
+    if (factoryCodingMeta) {
+      const appliedCount = Object.values(taskStates).filter(
+        (st) => st && st.status === "applied"
+      ).length;
+      if (tasks.length > 0) {
+        factoryCodingMeta.textContent = `Completed Tasks: ${appliedCount} / ${tasks.length} • Max ${8} files & 100 KB/file per proposal`;
+      } else {
+        factoryCodingMeta.textContent = "";
+      }
+    }
+
+    if (factoryCodingStaleBanner && factoryCodingStaleText) {
+      if (hasStaleCoding) {
+        const reason =
+          (pending && pending.stale_reason) ||
+          Object.values(taskStates).find((st) => st && st.stale_reason)?.stale_reason ||
+          "Requirements or design changed after coding work was prepared. Re-approve design and generate a fresh proposal.";
+        factoryCodingStaleText.textContent = reason;
+        factoryCodingStaleBanner.hidden = false;
+      } else {
+        factoryCodingStaleText.textContent = "";
+        factoryCodingStaleBanner.hidden = true;
+      }
+    }
+
+    if (factoryProposeCodingBtn) {
+      factoryProposeCodingBtn.disabled = isFactoryBusy || !codingUnlocked || !selectedCodingTaskId;
+      factoryProposeCodingBtn.textContent =
+        pending && pending.task_id === selectedCodingTaskId
+          ? "Regenerate Proposal"
+          : "Prepare Proposal";
+    }
+
+    if (!codingUnlocked) {
+      if (factoryCodingLocked) factoryCodingLocked.hidden = false;
+      if (factoryCodingUnlocked) factoryCodingUnlocked.hidden = Boolean(!pending);
+      if (factoryCodingTaskList) factoryCodingTaskList.innerHTML = "";
+      if (codingSelectedTaskSummary) codingSelectedTaskSummary.textContent = "";
+      if (factoryCodingApplyReport) factoryCodingApplyReport.hidden = true;
+      if (pending) {
+        if (factoryCodingUnlocked) factoryCodingUnlocked.hidden = false;
+        renderPendingCodingProposal(p, false);
+      } else {
+        if (factoryCodingProposalPanel) factoryCodingProposalPanel.hidden = true;
+      }
+      return;
+    }
+
+    if (factoryCodingLocked) factoryCodingLocked.hidden = true;
+    if (factoryCodingUnlocked) factoryCodingUnlocked.hidden = false;
+
+    if (codingSelectedTaskSummary) {
+      codingSelectedTaskSummary.textContent = selectedCodingTaskId
+        ? `Selected: ${selectedCodingTaskId}`
+        : "No task selected";
+    }
+
+    if (factoryCodingTaskList) {
+      factoryCodingTaskList.innerHTML = "";
+      tasks.forEach((task) => {
+        const state = taskStates[task.id] || { task_id: task.id, status: "planned", files_changed: [] };
+        const isSelected = task.id === selectedCodingTaskId;
+
+        const option = document.createElement("div");
+        option.className = `coding-task-option${isSelected ? " selected" : ""}`;
+        option.setAttribute("role", "radio");
+        option.setAttribute("aria-checked", String(isSelected));
+        option.setAttribute("tabindex", "0");
+
+        const top = document.createElement("div");
+        top.className = "coding-task-option-top";
+
+        const left = document.createElement("div");
+        left.className = "coding-task-option-left";
+
+        const idBadge = document.createElement("span");
+        idBadge.className = "design-task-id";
+        idBadge.textContent = task.id;
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "coding-task-title";
+        titleSpan.textContent = task.description || "";
+
+        left.appendChild(idBadge);
+        left.appendChild(titleSpan);
+
+        const statusBadge = document.createElement("span");
+        const stKey = (state.status || "planned").replace(/_/g, "-");
+        statusBadge.className = `stage-status-pill status-${stKey}`;
+        statusBadge.textContent = formatCodingTaskStatusLabel(state.status);
+
+        top.appendChild(left);
+        top.appendChild(statusBadge);
+        option.appendChild(top);
+
+        const deps = Array.isArray(task.dependencies) ? task.dependencies : [];
+        const metaLine = document.createElement("div");
+        metaLine.className = "coding-task-meta";
+        const criteriaCount = Array.isArray(task.acceptance_criteria) ? task.acceptance_criteria.length : 0;
+        metaLine.textContent = `${deps.length > 0 ? `Depends on: ${deps.join(", ")}` : "No prerequisites"} • ${criteriaCount} acceptance criteria`;
+        option.appendChild(metaLine);
+
+        if (Array.isArray(state.files_changed) && state.files_changed.length > 0) {
+          const filesLine = document.createElement("div");
+          filesLine.className = "coding-task-files-line";
+          filesLine.textContent = `Files changed: ${state.files_changed.join(", ")}`;
+          option.appendChild(filesLine);
+        }
+
+        const selectTask = () => {
+          selectedCodingTaskId = task.id;
+          renderCodingSection(activeFactoryProject);
+        };
+
+        option.addEventListener("click", selectTask);
+        option.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectTask();
+          }
+        });
+
+        factoryCodingTaskList.appendChild(option);
+      });
+    }
+
+    renderCodingApplyReport(p, selectedCodingTaskId);
+    renderPendingCodingProposal(p, codingUnlocked);
   }
 
   async function loadFactoryProjects(silent = false) {
@@ -2867,7 +3422,7 @@ document.addEventListener("DOMContentLoaded", () => {
         renderFactoryProjectsList();
         renderActiveFactoryProject();
         showFactorySuccess(
-          `Design for '${activeFactoryProject.name}' has been approved and saved. Coding is the next planned stage (not implemented in Phase 2).`
+          `Design for '${activeFactoryProject.name}' has been approved and saved. Coding Stage is now unlocked.`
         );
       } catch (err) {
         console.error("Approve design error:", err);
@@ -2876,6 +3431,257 @@ document.addEventListener("DOMContentLoaded", () => {
         hideFactoryLoading();
         setFactoryControlsBusy(false);
       }
+    });
+  }
+
+  // Scroll cleanly to Coding card from Stage 3 roadmap button
+  if (factoryAdvanceCodingBtn) {
+    factoryAdvanceCodingBtn.addEventListener("click", () => {
+      if (
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design_approved ||
+        activeFactoryProject.design_stale
+      ) {
+        return;
+      }
+      if (factoryCodingCard && typeof factoryCodingCard.scrollIntoView === "function") {
+        factoryCodingCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (factoryProposeCodingBtn && !factoryProposeCodingBtn.disabled) {
+        factoryProposeCodingBtn.focus();
+      }
+    });
+  }
+
+  // Prepare Coding Proposal for ONE selected task
+  if (factoryProposeCodingBtn) {
+    factoryProposeCodingBtn.addEventListener("click", async () => {
+      if (
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design_approved ||
+        activeFactoryProject.design_stale ||
+        !selectedCodingTaskId ||
+        isFactoryBusy
+      ) {
+        return;
+      }
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading(
+        `Coding Agent is reading relevant workspace files and preparing a proposal for ${selectedCodingTaskId}...`
+      );
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/coding/propose`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ task_id: selectedCodingTaskId }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Coding proposal failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Proposal prepared for ${selectedCodingTaskId}. Inspect every file below before clicking Approve & Apply Changes.`
+        );
+      } catch (err) {
+        console.error("Coding proposal error:", err);
+        showFactoryError(err.message || "Failed to generate coding proposal.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Cancel pending Coding Proposal without touching workspace files
+  if (factoryCancelProposalBtn) {
+    factoryCancelProposalBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || !activeFactoryProject.pending_coding_proposal || isFactoryBusy) {
+        return;
+      }
+      const pending = activeFactoryProject.pending_coding_proposal;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading(`Cancelling proposal for ${pending.task_id}...`);
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/coding/cancel`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ proposal_id: pending.proposal_id }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to cancel proposal (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(`Cancelled proposal for ${pending.task_id}. No workspace files were modified.`);
+      } catch (err) {
+        console.error("Cancel coding proposal error:", err);
+        showFactoryError(err.message || "Failed to cancel coding proposal.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  async function executeApplyCodingProposal(proposalId, confirmedOverwritePaths = []) {
+    if (!activeFactoryProject || isFactoryBusy) return;
+
+    setFactoryControlsBusy(true);
+    hideFactoryError();
+    hideFactorySuccess();
+    showFactoryLoading("Applying approved coding proposal to workspace...");
+
+    let needsOverwriteConfirm = null;
+
+    try {
+      const response = await fetch(
+        `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/coding/apply`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            approved: true,
+            confirmed_overwrite_paths: confirmedOverwritePaths,
+          }),
+        }
+      );
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+
+      if (
+        response.status === 409 &&
+        data &&
+        data.conflict_type === "overwrite_confirmation_required" &&
+        Array.isArray(data.existing_files) &&
+        data.existing_files.length > 0
+      ) {
+        needsOverwriteConfirm = data.existing_files;
+        return;
+      }
+
+      if (!response.ok) {
+        if (data && data.project) {
+          activeFactoryProject = data.project;
+          await loadFactoryProjects(true);
+          renderFactoryProjectsList();
+          renderActiveFactoryProject();
+        }
+        if (data && Array.isArray(data.applied_files) && data.applied_files.length > 0) {
+          await loadWorkspaceFiles();
+        }
+        throw new Error((data && data.detail) || `Failed to apply proposal (${response.status})`);
+      }
+
+      if (data && data.project) {
+        activeFactoryProject = data.project;
+      }
+      await loadFactoryProjects(true);
+      await loadWorkspaceFiles();
+
+      const appliedList = data && Array.isArray(data.applied_files)
+        ? data.applied_files.map((item) => item.path)
+        : [];
+      if (
+        currentSelectedFile &&
+        appliedList.includes(currentSelectedFile) &&
+        workspaceViewer &&
+        !workspaceViewer.hidden
+      ) {
+        await viewWorkspaceFile(currentSelectedFile);
+      }
+
+      renderFactoryProjectsList();
+      renderActiveFactoryProject();
+      showFactorySuccess(
+        (data && data.detail) || "Approved changes applied safely to workspace."
+      );
+    } catch (err) {
+      console.error("Apply coding proposal error:", err);
+      showFactoryError(err.message || "Failed to apply coding proposal.");
+    } finally {
+      hideFactoryLoading();
+      setFactoryControlsBusy(false);
+
+      if (needsOverwriteConfirm) {
+        const fileListItems = needsOverwriteConfirm
+          .map((filePath) => `<li><code>${escapeHtml(filePath)}</code></li>`)
+          .join("");
+        showModal({
+          title: "Confirm Overwrite",
+          bodyHtml: `
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <p>The following workspace file(s) already exist and will be overwritten by this proposal:</p>
+              <ul style="padding-left: 20px; margin: 4px 0;">${fileListItems}</ul>
+              <p style="font-size: 0.85rem; color: var(--text-muted);">Choose <strong>Overwrite &amp; Apply</strong> to replace those file(s), or <strong>Cancel</strong> to leave existing files untouched.</p>
+            </div>
+          `,
+          confirmText: "Overwrite & Apply",
+          cancelText: "Cancel",
+          confirmVariant: "danger",
+          onConfirm: async () => {
+            await executeApplyCodingProposal(proposalId, needsOverwriteConfirm);
+          },
+        });
+      }
+    }
+  }
+
+  if (factoryApplyProposalBtn) {
+    factoryApplyProposalBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || !activeFactoryProject.pending_coding_proposal) return;
+      const pending = activeFactoryProject.pending_coding_proposal;
+      if (pending.stale || pending.status === "stale") return;
+      await executeApplyCodingProposal(pending.proposal_id, []);
     });
   }
 
@@ -2939,6 +3745,8 @@ document.addEventListener("DOMContentLoaded", () => {
     loadFactoryProjects,
     openFactoryProject,
     renderDesignSection,
+    renderCodingSection,
+    executeApplyCodingProposal,
     parseDesignFormPayload,
     viewWorkspaceFile,
     backToFileListView,

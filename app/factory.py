@@ -11,6 +11,7 @@ Provides:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -21,11 +22,20 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 from dotenv import load_dotenv
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, Field, ValidationError, field_validator
+
+from app.workspace import (
+    MAX_FILE_SIZE_BYTES,
+    get_workspace_root,
+    list_workspace_files,
+    read_workspace_file,
+    validate_and_resolve_path,
+    write_workspace_file,
+)
 
 logger = logging.getLogger("pycraft.factory")
 
@@ -57,7 +67,13 @@ MAX_ITEM_LEN = 2000
 MAX_LIST_ITEMS = 50
 MAX_TASK_ID_LEN = 64
 MAX_MERMAID_LEN = 10000
-MAX_JSON_FILE_BYTES = 512 * 1024  # 512 KB guard per project record
+MAX_JSON_FILE_BYTES = 1024 * 1024  # 1 MB guard per project record
+MAX_CODING_PROPOSAL_FILES = 8
+MAX_PROPOSAL_FILE_BYTES = MAX_FILE_SIZE_BYTES  # 100 KB per file (matches workspace service)
+MAX_PROPOSAL_TOTAL_BYTES = 256 * 1024  # 256 KB total proposed content across files in one proposal
+MAX_CODING_CONTEXT_FILES = 10
+MAX_CODING_CONTEXT_BYTES = 64 * 1024  # 64 KB total workspace file context for Coding Agent
+MAX_CODING_HISTORY_ITEMS = 25
 _PROJECT_ID_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{2,63}$")
 
 # Lock protecting concurrent reads/writes of project JSON files
@@ -93,6 +109,46 @@ class StageNotImplementedError(Exception):
 
 class DesignStaleError(Exception):
     """Raised when attempting to approve a design that is stale after requirements changes."""
+
+
+class CodingProposalStaleError(Exception):
+    """Raised when attempting to apply a stale, cancelled, or mismatched coding proposal."""
+
+
+class OverwriteConfirmationRequiredError(Exception):
+    """Raised when applying a coding proposal would overwrite existing workspace file(s) without confirmation."""
+
+    def __init__(
+        self,
+        message: str,
+        existing_files: List[str],
+        project: Optional["FactoryProject"] = None,
+    ):
+        super().__init__(message)
+        self.existing_files = existing_files
+        self.project = project
+
+
+class CodingApplyError(Exception):
+    """Raised when applying a coding proposal partially fails or completely fails."""
+
+    def __init__(
+        self,
+        message: str,
+        status_code: int,
+        apply_status: str,
+        applied_files: List["AppliedFileResult"],
+        failed_files: List["AppliedFileResult"],
+        skipped_files: List[str],
+        project: Optional["FactoryProject"] = None,
+    ):
+        super().__init__(message)
+        self.status_code = status_code
+        self.apply_status = apply_status
+        self.applied_files = applied_files
+        self.failed_files = failed_files
+        self.skipped_files = skipped_files
+        self.project = project
 
 
 # ---------------------------------------------------------------------------
@@ -383,16 +439,297 @@ def validate_design_for_save(draft: DesignDraft) -> None:
     _validate_design_semantics(draft, ValueError)
 
 
+def _derive_task_title(description: str) -> str:
+    """Derive a concise readable title from an implementation task description."""
+    text = (description or "").strip()
+    if not text:
+        return "Untitled Task"
+    first_line = text.splitlines()[0].strip()
+    sentence = first_line.split(". ")[0].strip()
+    candidate = sentence or first_line
+    if len(candidate) > MAX_PROJECT_NAME_LEN:
+        return candidate[: MAX_PROJECT_NAME_LEN - 3].rstrip() + "..."
+    return candidate
+
+
+def validate_coding_file_path(
+    rel_path_str: str,
+    workspace_root: Optional[Path] = None,
+) -> str:
+    """
+    Validate a proposed workspace-relative file path using PyCraft's existing
+    workspace containment, exclusion, traversal, hidden-file, and symlink protections.
+    Returns the canonical workspace-relative POSIX path.
+    """
+    if workspace_root is None:
+        workspace_root = get_workspace_root()
+    resolved_target = validate_and_resolve_path(
+        rel_path_str,
+        workspace_root=workspace_root,
+        for_write=True,
+    )
+    resolved_root = workspace_root.resolve()
+    return resolved_target.relative_to(resolved_root).as_posix()
+
+
+class ProposedFileChange(BaseModel):
+    """A single validated file change inside a Phase 3 Coding Agent proposal."""
+
+    path: str = Field(..., description="Workspace-relative target file path.")
+    change_type: Literal["create", "update"] = Field(
+        ..., description="Whether this file is new ('create') or modifying an existing file ('update')."
+    )
+    content: str = Field(..., description="Complete proposed UTF-8 text file content.")
+    reason: str = Field(..., description="Brief explanation for why this file is changed.")
+
+    @field_validator("path", mode="before")
+    @classmethod
+    def _validate_path_text(cls, v: Any) -> str:
+        return _clean_text_value(v, "file.path", 500, allow_empty=False)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def _validate_content_text(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Field 'file.content' must be a text string.")
+        if "\x00" in v:
+            raise ValueError("Field 'file.content' contains binary null bytes and cannot be written as text.")
+        if not v.strip():
+            raise ValueError("Field 'file.content' cannot be empty.")
+        try:
+            encoded = v.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("Field 'file.content' must be valid UTF-8 text.") from exc
+        if len(encoded) > MAX_PROPOSAL_FILE_BYTES:
+            max_kb = MAX_PROPOSAL_FILE_BYTES // 1024
+            raise ValueError(f"Proposed file content exceeds maximum size of {max_kb} KB.")
+        return v
+
+    @field_validator("reason", mode="before")
+    @classmethod
+    def _validate_reason_text(cls, v: Any) -> str:
+        return _clean_text_value(v, "file.reason", MAX_ITEM_LEN, allow_empty=False)
+
+
+class CodingProposalDraft(BaseModel):
+    """Structured coding proposal returned by the Coding Agent specialist role (Phase 3)."""
+
+    approach_summary: str = Field(..., description="Concise explanation of the implementation approach.")
+    files: List[ProposedFileChange] = Field(
+        ..., description="Ordered list of focused file changes (1 to 8 files)."
+    )
+    notes: List[str] = Field(
+        default_factory=list, description="Optional implementation notes or caveats for reviewer."
+    )
+
+    @field_validator("approach_summary", mode="before")
+    @classmethod
+    def _validate_approach_summary(cls, v: Any) -> str:
+        return _clean_text_value(v, "approach_summary", MAX_IDEA_LEN, allow_empty=False)
+
+    @field_validator("files", mode="before")
+    @classmethod
+    def _validate_files_list(cls, v: Any) -> List[Any]:
+        if not isinstance(v, list):
+            raise ValueError("Field 'files' must be a list of file changes.")
+        if not v:
+            raise ValueError("Proposal must include at least one file change.")
+        if len(v) > MAX_CODING_PROPOSAL_FILES:
+            raise ValueError(
+                f"Proposal cannot exceed {MAX_CODING_PROPOSAL_FILES} files per task."
+            )
+        return v
+
+    @field_validator("notes", mode="before")
+    @classmethod
+    def _validate_notes(cls, v: Any) -> List[str]:
+        if v is None:
+            return []
+        return _clean_string_list(v, "notes")
+
+
+def validate_coding_proposal_completeness(
+    draft: CodingProposalDraft,
+    workspace_root: Optional[Path] = None,
+) -> CodingProposalDraft:
+    """
+    Validate completeness, unique normalized workspace-relative paths, workspace safety,
+    file count cap, and cumulative byte size limit before saving a coding proposal.
+    """
+    if not draft.approach_summary.strip():
+        raise FactoryOutputError("Generated coding proposal is missing an approach summary.")
+    if not draft.files:
+        raise FactoryOutputError("Generated coding proposal must include at least one file change.")
+    if len(draft.files) > MAX_CODING_PROPOSAL_FILES:
+        raise FactoryOutputError(
+            f"Coding proposal proposes {len(draft.files)} files, exceeding the limit of {MAX_CODING_PROPOSAL_FILES} files."
+        )
+
+    if workspace_root is None:
+        workspace_root = get_workspace_root()
+
+    seen_paths: set[str] = set()
+    total_bytes = 0
+    normalized_files: List[ProposedFileChange] = []
+
+    for item in draft.files:
+        try:
+            canonical_path = validate_coding_file_path(item.path, workspace_root=workspace_root)
+        except Exception as exc:
+            raise FactoryOutputError(
+                f"Coding proposal proposed an invalid or unsafe file path '{item.path}': {exc}"
+            ) from exc
+
+        if canonical_path in seen_paths:
+            raise FactoryOutputError(
+                f"Coding proposal contains duplicate entries for file '{canonical_path}'."
+            )
+        seen_paths.add(canonical_path)
+
+        content_bytes = len(item.content.encode("utf-8"))
+        if content_bytes > MAX_PROPOSAL_FILE_BYTES:
+            max_kb = MAX_PROPOSAL_FILE_BYTES // 1024
+            raise FactoryOutputError(
+                f"Proposed content for '{canonical_path}' exceeds the {max_kb} KB per-file limit."
+            )
+        total_bytes += content_bytes
+        if total_bytes > MAX_PROPOSAL_TOTAL_BYTES:
+            total_kb = MAX_PROPOSAL_TOTAL_BYTES // 1024
+            raise FactoryOutputError(
+                f"Combined size of proposed files exceeds the {total_kb} KB per-proposal limit."
+            )
+
+        normalized_files.append(
+            ProposedFileChange(
+                path=canonical_path,
+                change_type=item.change_type,
+                content=item.content,
+                reason=item.reason,
+            )
+        )
+
+    return CodingProposalDraft(
+        approach_summary=draft.approach_summary,
+        files=normalized_files,
+        notes=draft.notes,
+    )
+
+
+class AppliedFileResult(BaseModel):
+    """Outcome record for a single proposed file during workspace application."""
+
+    path: str
+    change_type: Literal["create", "update"]
+    operation: Optional[Literal["created", "updated"]] = None
+    bytes_written: int = 0
+    reason: Optional[str] = None
+    error: Optional[str] = None
+
+
+class CodingProposalRecord(BaseModel):
+    """Persisted pending/completed coding proposal bound strictly to an approved design task."""
+
+    proposal_id: str
+    proposal_hash: str = ""
+    task_id: str
+    task_title: str
+    task_description: str
+    created_at: str
+    updated_at: str
+    based_on_requirements_approved_at: Optional[str] = None
+    based_on_design_approved_at: Optional[str] = None
+    context_files_read: List[str] = Field(default_factory=list)
+    approach_summary: str
+    files: List[ProposedFileChange]
+    notes: List[str] = Field(default_factory=list)
+    status: Literal[
+        "pending_review", "stale", "applied", "partial_failure", "failed", "cancelled"
+    ] = Field(default="pending_review")
+    stale: bool = Field(default=False)
+    stale_reason: Optional[str] = Field(default=None)
+    applied_at: Optional[str] = Field(default=None)
+    applied_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+
+
+class CodingTaskState(BaseModel):
+    """Per-task status tracking across Phase 3 Coding execution."""
+
+    task_id: str
+    task_title: str
+    status: Literal[
+        "planned",
+        "proposal_ready",
+        "stale",
+        "applied",
+        "partial_failure",
+        "failed",
+        "cancelled",
+    ] = Field(default="planned")
+    active_proposal_id: Optional[str] = Field(default=None)
+    last_updated_at: Optional[str] = Field(default=None)
+    last_applied_at: Optional[str] = Field(default=None)
+    files_changed: List[str] = Field(default_factory=list)
+    applied_file_results: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+    last_error: Optional[str] = Field(default=None)
+    stale_reason: Optional[str] = Field(default=None)
+
+
+class GenerateCodingProposalRequest(BaseModel):
+    task_id: str = Field(..., description="ID of an implementation task from the approved design.")
+
+    @field_validator("task_id", mode="before")
+    @classmethod
+    def _validate_task_id(cls, v: Any) -> str:
+        return _clean_text_value(v, "task_id", MAX_TASK_ID_LEN, allow_empty=False)
+
+
+class CancelCodingProposalRequest(BaseModel):
+    proposal_id: Optional[str] = Field(
+        default=None, description="Optional pending proposal ID to cancel."
+    )
+
+
+class ApproveAndApplyProposalRequest(BaseModel):
+    proposal_id: str = Field(..., description="Exact ID of the pending proposal being approved.")
+    approved: bool = Field(
+        default=True, description="Explicit confirmation to apply the inspected proposal."
+    )
+    confirmed_overwrite_paths: List[str] = Field(
+        default_factory=list,
+        description="Workspace-relative file paths for which overwriting an existing file was explicitly confirmed.",
+    )
+
+    @field_validator("proposal_id", mode="before")
+    @classmethod
+    def _validate_proposal_id(cls, v: Any) -> str:
+        return _clean_text_value(v, "proposal_id", 64, allow_empty=False)
+
+
+class ApplyCodingProposalResponse(BaseModel):
+    status: str
+    detail: str
+    proposal_id: str
+    task_id: str
+    applied_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+    project: "FactoryProject"
+
+
 class FactoryProject(BaseModel):
-    """Complete persisted Factory project record (Phases 1 & 2)."""
+    """Complete persisted Factory project record (Phases 1, 2 & 3)."""
 
     id: str = Field(..., description="Unique safe project identifier.")
     name: str = Field(..., description="Human-readable project name.")
     idea: str = Field(..., description="User's software idea description.")
     created_at: str = Field(..., description="UTC ISO-8601 creation timestamp.")
     updated_at: str = Field(..., description="UTC ISO-8601 last modified timestamp.")
-    current_stage: Literal["requirements", "design"] = Field(default="requirements")
-    next_stage: Literal["design", "coding"] = Field(default="design")
+    current_stage: Literal["requirements", "design", "coding"] = Field(default="requirements")
+    next_stage: Literal["design", "coding", "testing"] = Field(default="design")
     next_stage_status: str = Field(default="locked_until_requirements_approved")
     next_stage_note: str = Field(
         default="Approve requirements first to unlock the Design stage."
@@ -415,6 +752,16 @@ class FactoryProject(BaseModel):
     design_role: str = Field(default="Design Agent")
     design: Optional[DesignDraft] = Field(default=None)
 
+    # Phase 3: Task-based Coding stage state (defaults keep Phase 1 & 2 records backwards-compatible)
+    coding_role: str = Field(default="Coding Agent")
+    coding_status: Literal[
+        "not_started", "proposal_ready", "stale", "applied", "partial_failure", "failed"
+    ] = Field(default="not_started")
+    selected_task_id: Optional[str] = Field(default=None)
+    pending_coding_proposal: Optional[CodingProposalRecord] = Field(default=None)
+    coding_task_states: Dict[str, CodingTaskState] = Field(default_factory=dict)
+    coding_history: List[CodingProposalRecord] = Field(default_factory=list)
+
 
 class FactoryProjectSummary(BaseModel):
     """Lightweight project summary for listing saved Factory projects."""
@@ -434,6 +781,13 @@ class FactoryProjectSummary(BaseModel):
     design_approved: bool = False
     design_stale: bool = False
     design_approved_at: Optional[str] = None
+    coding_status: str = "not_started"
+    has_pending_coding_proposal: bool = False
+    coding_applied_tasks: int = 0
+    coding_total_tasks: int = 0
+
+
+ApplyCodingProposalResponse.model_rebuild()
 
 
 class ProjectCreateRequest(BaseModel):
@@ -604,12 +958,28 @@ def _load_project_from_file(path: Path) -> FactoryProject:
             project.next_stage_note = (
                 "Approve requirements first to unlock the Design stage."
             )
+    elif (
+        project.design_approved
+        and not project.design_stale
+        and project.next_stage == "coding"
+        and project.next_stage_status == "not_implemented_in_phase_2"
+    ):
+        project.next_stage_status = "ready"
+        project.next_stage_note = (
+            "Design approved! Select an implementation task below to prepare a coding proposal."
+        )
     return project
 
 
 def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
     """Build a concise summary model for listing projects without leaking any internal paths."""
     preview = project.idea if len(project.idea) <= 120 else project.idea[:117] + "..."
+    total_tasks = (
+        len(project.design.implementation_tasks) if project.design is not None else 0
+    )
+    applied_tasks = sum(
+        1 for st in project.coding_task_states.values() if st.status == "applied"
+    )
     return FactoryProjectSummary(
         id=project.id,
         name=project.name,
@@ -626,6 +996,10 @@ def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
         design_approved=project.design_approved,
         design_stale=project.design_stale,
         design_approved_at=project.design_approved_at,
+        coding_status=project.coding_status,
+        has_pending_coding_proposal=project.pending_coding_proposal is not None,
+        coding_applied_tasks=applied_tasks,
+        coding_total_tasks=total_tasks,
     )
 
 
@@ -661,14 +1035,42 @@ def get_project(project_id: str, factory_root: Optional[Path] = None) -> Factory
             raise ValueError(f"Stored data for project '{project_id}' is corrupted or invalid.") from exc
 
 
+def _mark_coding_stale_if_present(project: FactoryProject, reason: str) -> None:
+    """Mark any pending proposal and dependent task states stale whenever requirements or design change."""
+    now = _utc_now_iso()
+    marked_any = False
+
+    if project.pending_coding_proposal is not None and project.pending_coding_proposal.status not in (
+        "applied",
+        "cancelled",
+    ):
+        project.pending_coding_proposal.stale = True
+        project.pending_coding_proposal.status = "stale"
+        project.pending_coding_proposal.stale_reason = reason
+        project.pending_coding_proposal.updated_at = now
+        marked_any = True
+
+    for task_state in project.coding_task_states.values():
+        if task_state.status in ("proposal_ready", "applied", "partial_failure", "failed"):
+            task_state.status = "stale"
+            task_state.stale_reason = reason
+            task_state.last_updated_at = now
+            marked_any = True
+
+    if marked_any:
+        project.coding_status = "stale"
+
+
 def _mark_design_stale_if_present(project: FactoryProject, reason: str) -> None:
-    """Invalidate design approval and mark existing design stale whenever upstream inputs change."""
+    """Invalidate design approval and mark existing design/coding state stale whenever upstream inputs change."""
     if project.design is not None:
         project.design_approved = False
         project.design_approved_at = None
         project.design_stale = True
         project.design_status = "stale"
         project.design_stale_reason = reason
+
+    _mark_coding_stale_if_present(project, reason)
 
     project.current_stage = "requirements"
     project.next_stage = "design"
@@ -912,9 +1314,13 @@ def save_generated_design(
         project.updated_at = now
         project.current_stage = "design"
         project.next_stage = "coding"
-        project.next_stage_status = "not_implemented_in_phase_2"
+        project.next_stage_status = "locked_until_design_approved"
         project.next_stage_note = (
-            "Design draft ready for review. Coding is the next planned stage and is not implemented in Phase 2."
+            "Design draft ready for review. Approve the design before selecting coding tasks."
+        )
+        _mark_coding_stale_if_present(
+            project,
+            "Design was regenerated after coding work began.",
         )
         _write_project_atomic(project, factory_root)
         return project
@@ -950,12 +1356,44 @@ def update_project_design(
         project.updated_at = now
         project.current_stage = "design"
         project.next_stage = "coding"
-        project.next_stage_status = "not_implemented_in_phase_2"
+        project.next_stage_status = "locked_until_design_approved"
         project.next_stage_note = (
-            "Design edits saved as draft. Explicitly approve the design when ready."
+            "Design edits saved as draft. Explicitly approve the design before coding."
+        )
+        _mark_coding_stale_if_present(
+            project,
+            "Design was edited after coding work began.",
         )
         _write_project_atomic(project, factory_root)
         return project
+
+
+def _reconcile_coding_task_states(project: FactoryProject) -> None:
+    """Ensure coding_task_states contains entries for all tasks in the approved design."""
+    if project.design is None:
+        return
+
+    reconciled: Dict[str, CodingTaskState] = {}
+    for task in project.design.implementation_tasks:
+        existing = project.coding_task_states.get(task.id)
+        title = _derive_task_title(task.description)
+        if existing is not None:
+            existing.task_title = title
+            reconciled[task.id] = existing
+        else:
+            reconciled[task.id] = CodingTaskState(
+                task_id=task.id,
+                task_title=title,
+                status="planned",
+            )
+    project.coding_task_states = reconciled
+
+    if project.selected_task_id not in reconciled:
+        project.selected_task_id = (
+            project.design.implementation_tasks[0].id
+            if project.design.implementation_tasks
+            else None
+        )
 
 
 def approve_project_design(
@@ -963,7 +1401,7 @@ def approve_project_design(
     approved: bool = True,
     factory_root: Optional[Path] = None,
 ) -> FactoryProject:
-    """Explicitly approve a current, validated DesignDraft."""
+    """Explicitly approve a current, validated DesignDraft and unlock Phase 3 Coding."""
     if not approved:
         raise ValueError("Explicit confirmation (approved=true) is required to approve design.")
 
@@ -993,10 +1431,11 @@ def approve_project_design(
         project.updated_at = now
         project.current_stage = "design"
         project.next_stage = "coding"
-        project.next_stage_status = "not_implemented_in_phase_2"
+        project.next_stage_status = "ready"
         project.next_stage_note = (
-            "Design approved! Coding is the next planned stage and is not implemented in Phase 2."
+            "Design approved! Select an implementation task below to prepare a coding proposal."
         )
+        _reconcile_coding_task_states(project)
         _write_project_atomic(project, factory_root)
         return project
 
@@ -1007,11 +1446,11 @@ def check_next_stage_access(
     factory_root: Optional[Path] = None,
 ) -> StageAccessResponse:
     """
-    Enforce the Phase 2 stage gates:
+    Enforce the Phase 3 stage gates:
     - 'design' requires approved requirements (returns StageAccessResponse when unlocked).
-    - Later stages ('coding', 'testing', 'debugging', 'documentation') require BOTH
-      approved requirements and a current approved design (HTTP 409 otherwise),
-      and remain unimplemented in Phase 2 (HTTP 501).
+    - 'coding' requires both approved requirements and a current approved design (HTTP 409 otherwise).
+    - Later stages ('testing', 'debugging', 'documentation') require approved requirements
+      and design (HTTP 409 otherwise) and remain unimplemented in Phase 3 (HTTP 501).
     """
     clean_stage = stage_name.strip().lower()
     allowed_later_stages = {"design", "coding", "testing", "debugging", "documentation"}
@@ -1038,12 +1477,591 @@ def check_next_stage_access(
         or project.design_stale
     ):
         raise StageNotApprovedError(
-            "Design must be explicitly reviewed and approved before moving to a later stage."
+            "Design must be explicitly reviewed and approved before moving to the Coding stage."
+        )
+
+    if clean_stage == "coding":
+        return StageAccessResponse(
+            status="ok",
+            stage="coding",
+            allowed=True,
+            message="Coding stage is unlocked and available.",
         )
 
     raise StageNotImplementedError(
-        f"The '{clean_stage.title()}' stage is planned next and is not implemented in Phase 2."
+        f"The '{clean_stage.title()}' stage is planned next and is not implemented in Phase 3."
     )
+
+
+def _require_approved_design_and_task(
+    project: FactoryProject,
+    task_id: str,
+) -> ImplementationTask:
+    """
+    Enforce that both requirements and design are currently approved (non-stale),
+    and verify that task_id exists inside the currently approved design's task list.
+    """
+    _require_approved_requirements(project)
+    if (
+        not project.design_approved
+        or project.design_status != "approved"
+        or project.design_stale
+        or project.design is None
+    ):
+        raise StageNotApprovedError(
+            "Design must be explicitly reviewed and approved (and not stale) before generating or applying coding changes."
+        )
+
+    clean_task_id = _clean_text_value(task_id, "task_id", MAX_TASK_ID_LEN, allow_empty=False)
+    for task in project.design.implementation_tasks:
+        if task.id == clean_task_id:
+            return task
+
+    raise ValueError(
+        f"Task '{clean_task_id}' is not part of the currently approved design."
+    )
+
+
+def _compute_proposal_hash(task_id: str, files: List[ProposedFileChange]) -> str:
+    """Compute a deterministic digest binding approval to exact proposed files and content."""
+    payload = {
+        "task_id": task_id,
+        "files": [
+            {
+                "path": f.path,
+                "change_type": f.change_type,
+                "content": f.content,
+            }
+            for f in files
+        ],
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _refresh_overall_coding_status(project: FactoryProject) -> None:
+    """Compute summary coding_status consistently from pending proposal and task states."""
+    if project.pending_coding_proposal is not None:
+        if project.pending_coding_proposal.stale or project.pending_coding_proposal.status == "stale":
+            project.coding_status = "stale"
+            return
+        if project.pending_coding_proposal.status == "pending_review":
+            project.coding_status = "proposal_ready"
+            return
+        if project.pending_coding_proposal.status == "partial_failure":
+            project.coding_status = "partial_failure"
+            return
+        if project.pending_coding_proposal.status == "failed":
+            project.coding_status = "failed"
+            return
+
+    statuses = {st.status for st in project.coding_task_states.values()}
+    if "stale" in statuses:
+        project.coding_status = "stale"
+    elif "partial_failure" in statuses:
+        project.coding_status = "partial_failure"
+    elif "failed" in statuses:
+        project.coding_status = "failed"
+    elif "applied" in statuses:
+        project.coding_status = "applied"
+    else:
+        project.coding_status = "not_started"
+
+
+def gather_coding_context(
+    project: FactoryProject,
+    task: ImplementationTask,
+    workspace_root: Optional[Path] = None,
+) -> tuple[List[str], Dict[str, str]]:
+    """
+    Safely discover and read relevant workspace files for the selected task using
+    PyCraft's existing sandboxed workspace tools (list_workspace_files & read_workspace_file).
+    Never reads hidden, excluded, sensitive, binary, oversized, or escaping files.
+    """
+    if workspace_root is None:
+        workspace_root = get_workspace_root()
+
+    all_workspace_files = list_workspace_files(workspace_root=workspace_root)
+    if not all_workspace_files:
+        return [], {}
+
+    # Tokenize task & design keywords to prioritize most relevant files cleanly
+    keyword_sources: List[str] = [
+        task.id,
+        task.description,
+        *task.acceptance_criteria,
+        *task.dependencies,
+    ]
+    if project.design is not None:
+        keyword_sources.append(project.design.design_summary)
+        for comp in project.design.components:
+            keyword_sources.append(comp.name)
+            keyword_sources.append(comp.responsibility)
+
+    prev_changed_paths: set[str] = set()
+    for state in project.coding_task_states.values():
+        for changed in state.files_changed:
+            prev_changed_paths.add(changed)
+
+    tokens = {
+        tok
+        for text in keyword_sources
+        for tok in re.findall(r"[a-zA-Z0-9_]{3,}", text.lower())
+    }
+
+    def score_path(rel_path: str) -> tuple[int, str]:
+        lower_path = rel_path.lower()
+        path_tokens = set(re.findall(r"[a-zA-Z0-9_]{3,}", lower_path))
+        overlap = len(path_tokens & tokens)
+        bonus = 3 if rel_path in prev_changed_paths else 0
+        # Sort highest score first, then alphabetically
+        return (-(overlap + bonus), rel_path)
+
+    ranked_files = sorted(all_workspace_files, key=score_path)
+    read_contents: Dict[str, str] = {}
+    cumulative_bytes = 0
+
+    for rel_path in ranked_files:
+        if len(read_contents) >= MAX_CODING_CONTEXT_FILES:
+            break
+        try:
+            clean_rel, text_content, file_size = read_workspace_file(
+                rel_path,
+                workspace_root=workspace_root,
+            )
+        except Exception as exc:
+            logger.debug(f"Skipping unreadable workspace file '{rel_path}' during context read: {exc}")
+            continue
+
+        if cumulative_bytes + file_size > MAX_CODING_CONTEXT_BYTES:
+            if not read_contents:
+                # Truncate single large allowed file safely to fit context budget
+                snippet = text_content.encode("utf-8")[:MAX_CODING_CONTEXT_BYTES].decode(
+                    "utf-8", errors="ignore"
+                )
+                read_contents[clean_rel] = snippet + "\n... [truncated for context budget]"
+            break
+
+        read_contents[clean_rel] = text_content
+        cumulative_bytes += file_size
+
+    return all_workspace_files, read_contents
+
+
+def prepare_coding_task_context(
+    project_id: str,
+    task_id: str,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> tuple[FactoryProject, ImplementationTask, List[str], Dict[str, str]]:
+    """
+    Validate approved requirements/design + task selection and safely read
+    relevant workspace files as context without modifying any workspace files.
+    """
+    project = get_project(project_id, factory_root=factory_root)
+    task = _require_approved_design_and_task(project, task_id)
+    all_files, context_files = gather_coding_context(
+        project=project,
+        task=task,
+        workspace_root=workspace_root,
+    )
+    return project, task, all_files, context_files
+
+
+def save_generated_coding_proposal(
+    project_id: str,
+    task_id: str,
+    draft: CodingProposalDraft,
+    context_files_read: List[str],
+    expected_requirements_approved_at: Optional[str] = None,
+    expected_design_approved_at: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> FactoryProject:
+    """
+    Validate and store a generated CodingProposalRecord on the project outside the workspace.
+    Never modifies any file inside the user's code workspace.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    validated_draft = validate_coding_proposal_completeness(draft, workspace_root=ws_root)
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        task = _require_approved_design_and_task(project, task_id)
+        if (
+            expected_requirements_approved_at is not None
+            and project.approved_at != expected_requirements_approved_at
+        ) or (
+            expected_design_approved_at is not None
+            and project.design_approved_at != expected_design_approved_at
+        ):
+            raise StageNotApprovedError(
+                "Requirements or design approval changed while preparing the coding proposal. Please generate again."
+            )
+
+        now = _utc_now_iso()
+        proposal_id = f"prop_{uuid.uuid4().hex[:12]}"
+        task_title = _derive_task_title(task.description)
+        proposal_hash = _compute_proposal_hash(task.id, validated_draft.files)
+
+        record = CodingProposalRecord(
+            proposal_id=proposal_id,
+            proposal_hash=proposal_hash,
+            task_id=task.id,
+            task_title=task_title,
+            task_description=task.description,
+            created_at=now,
+            updated_at=now,
+            based_on_requirements_approved_at=project.approved_at,
+            based_on_design_approved_at=project.design_approved_at,
+            context_files_read=list(context_files_read),
+            approach_summary=validated_draft.approach_summary,
+            files=validated_draft.files,
+            notes=validated_draft.notes,
+            status="pending_review",
+            stale=False,
+            stale_reason=None,
+        )
+
+        # If replacing a previous non-applied pending proposal, archive it as cancelled cleanly
+        if (
+            project.pending_coding_proposal is not None
+            and project.pending_coding_proposal.status not in ("applied", "cancelled")
+        ):
+            prior = project.pending_coding_proposal.model_copy(deep=True)
+            prior.status = "cancelled"
+            prior.updated_at = now
+            project.coding_history = (project.coding_history + [prior])[-MAX_CODING_HISTORY_ITEMS:]
+
+        _reconcile_coding_task_states(project)
+        project.selected_task_id = task.id
+        project.pending_coding_proposal = record
+
+        task_state = project.coding_task_states[task.id]
+        task_state.status = "proposal_ready"
+        task_state.active_proposal_id = proposal_id
+        task_state.last_updated_at = now
+        task_state.stale_reason = None
+        task_state.last_error = None
+        task_state.failed_files = []
+        task_state.skipped_files = []
+
+        project.current_stage = "coding"
+        project.next_stage = "testing"
+        project.next_stage_status = "not_implemented_in_phase_3"
+        project.next_stage_note = (
+            f"Proposal ready for review ({task.id}). Approve to apply changes to workspace; Testing is not implemented in Phase 3."
+        )
+        _refresh_overall_coding_status(project)
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def cancel_coding_proposal(
+    project_id: str,
+    proposal_id: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+) -> FactoryProject:
+    """Cancel the current pending coding proposal without modifying any workspace files."""
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        pending = project.pending_coding_proposal
+        if pending is None:
+            raise ValueError("There is no pending coding proposal to cancel.")
+
+        if proposal_id is not None and proposal_id.strip() and pending.proposal_id != proposal_id.strip():
+            raise CodingProposalStaleError(
+                "The specified proposal does not match the current pending proposal."
+            )
+
+        now = _utc_now_iso()
+        cancelled = pending.model_copy(deep=True)
+        cancelled.status = "cancelled"
+        cancelled.updated_at = now
+        project.coding_history = (project.coding_history + [cancelled])[-MAX_CODING_HISTORY_ITEMS:]
+        project.pending_coding_proposal = None
+
+        task_state = project.coding_task_states.get(pending.task_id)
+        if task_state is not None:
+            task_state.active_proposal_id = None
+            task_state.last_updated_at = now
+            if task_state.status != "stale":
+                task_state.status = "cancelled"
+            task_state.last_error = None
+
+        _refresh_overall_coding_status(project)
+        project.updated_at = now
+        if project.design_approved and not project.design_stale:
+            project.next_stage = "coding"
+            project.next_stage_status = "ready"
+            project.next_stage_note = (
+                "Coding proposal cancelled. Select a task to prepare a new proposal."
+            )
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def _map_workspace_write_error_status(exc: Exception) -> int:
+    """Map workspace write exceptions consistently with app/main.py HTTP semantics."""
+    if isinstance(exc, FileExistsError):
+        return 409
+    if isinstance(exc, PermissionError):
+        return 403
+    if isinstance(exc, IsADirectoryError):
+        return 400
+    if isinstance(exc, ValueError):
+        if "exceeds maximum allowed file size" in str(exc):
+            return 413
+        if "binary" in str(exc) or "UTF-8" in str(exc):
+            return 415
+        return 400
+    return 500
+
+
+def apply_coding_proposal(
+    project_id: str,
+    proposal_id: str,
+    approved: bool = True,
+    confirmed_overwrite_paths: Optional[List[str]] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> ApplyCodingProposalResponse:
+    """
+    Explicitly approve and apply the exact displayed coding proposal to the configured workspace.
+
+    Safeguards:
+    - Requires approved=True and matching exact proposal_id.
+    - Blocks unless requirements and design are approved and current (non-stale).
+    - Blocks stale, cancelled, or already-applied proposals (HTTP 409).
+    - Revalidates every path and size constraint using app.workspace safeguards.
+    - Respects existing-file overwrite confirmation rules: unless an existing file path
+      was explicitly listed in confirmed_overwrite_paths, rejects with 409 Conflict
+      before touching workspace files.
+    - Accurately records partial vs total apply failures without marking the task complete.
+    """
+    if not approved:
+        raise ValueError(
+            "Explicit approval (approved=true) is required before applying proposed changes."
+        )
+
+    clean_proposal_id = _clean_text_value(proposal_id, "proposal_id", 64, allow_empty=False)
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    confirmed_overwrite_set: set[str] = set()
+    for raw_confirm_path in (confirmed_overwrite_paths or []):
+        clean_confirmed = validate_coding_file_path(raw_confirm_path, workspace_root=ws_root)
+        confirmed_overwrite_set.add(clean_confirmed)
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        pending = project.pending_coding_proposal
+        if pending is None:
+            raise ValueError("There is no pending coding proposal to apply.")
+
+        if pending.proposal_id != clean_proposal_id:
+            raise CodingProposalStaleError(
+                "This proposal no longer matches the active pending proposal. Please refresh before approving."
+            )
+
+        _require_approved_design_and_task(project, pending.task_id)
+
+        if pending.stale or pending.status == "stale":
+            raise CodingProposalStaleError(
+                pending.stale_reason
+                or "This coding proposal is stale because upstream requirements or design changed. Generate a new proposal instead."
+            )
+
+        if pending.status in ("applied", "cancelled"):
+            raise CodingProposalStaleError(
+                f"This coding proposal has already been {pending.status}."
+            )
+
+        if (
+            pending.based_on_requirements_approved_at != project.approved_at
+            or pending.based_on_design_approved_at != project.design_approved_at
+        ):
+            now = _utc_now_iso()
+            pending.stale = True
+            pending.status = "stale"
+            pending.stale_reason = (
+                "Requirements or design approval changed after this proposal was generated."
+            )
+            pending.updated_at = now
+            if pending.task_id in project.coding_task_states:
+                project.coding_task_states[pending.task_id].status = "stale"
+                project.coding_task_states[pending.task_id].stale_reason = pending.stale_reason
+            _refresh_overall_coding_status(project)
+            _write_project_atomic(project, factory_root)
+            raise CodingProposalStaleError(pending.stale_reason)
+
+        # Pre-check existing workspace files requiring explicit overwrite confirmation
+        unconfirmed_existing: List[str] = []
+        for item in pending.files:
+            try:
+                resolved = validate_and_resolve_path(item.path, workspace_root=ws_root, for_write=True)
+                canonical = resolved.relative_to(ws_root.resolve()).as_posix()
+                if resolved.exists() and canonical not in confirmed_overwrite_set:
+                    unconfirmed_existing.append(canonical)
+            except Exception:
+                # Defer invalid/excluded/traversal path failures to the write phase so exact errors are reported cleanly
+                continue
+
+        if unconfirmed_existing:
+            raise OverwriteConfirmationRequiredError(
+                message=(
+                    "Existing workspace file(s) require explicit overwrite confirmation before applying changes: "
+                    + ", ".join(unconfirmed_existing)
+                ),
+                existing_files=unconfirmed_existing,
+                project=project,
+            )
+
+        # Execute each proposed write strictly through app.workspace safeguards
+        applied_results: List[AppliedFileResult] = []
+        failed_results: List[AppliedFileResult] = []
+        skipped_paths: List[str] = []
+        now = _utc_now_iso()
+        failure_exc: Optional[Exception] = None
+
+        _reconcile_coding_task_states(project)
+        task_state = project.coding_task_states[pending.task_id]
+
+        for idx, item in enumerate(pending.files):
+            try:
+                resolved = validate_and_resolve_path(
+                    item.path,
+                    workspace_root=ws_root,
+                    for_write=True,
+                )
+                canonical = resolved.relative_to(ws_root.resolve()).as_posix()
+                allow_overwrite = canonical in confirmed_overwrite_set
+
+                written_rel, operation, size_bytes = write_workspace_file(
+                    rel_path_str=item.path,
+                    content=item.content,
+                    overwrite=allow_overwrite,
+                    workspace_root=ws_root,
+                )
+                applied_results.append(
+                    AppliedFileResult(
+                        path=written_rel,
+                        change_type=item.change_type,
+                        operation=operation,  # type: ignore[arg-type]
+                        bytes_written=size_bytes,
+                        reason=item.reason,
+                    )
+                )
+            except Exception as exc:
+                failure_exc = exc
+                failed_results.append(
+                    AppliedFileResult(
+                        path=item.path,
+                        change_type=item.change_type,
+                        reason=item.reason,
+                        error=str(exc),
+                    )
+                )
+                skipped_paths = [rem.path for rem in pending.files[idx + 1 :]]
+                break
+
+        if failure_exc is not None:
+            apply_status = "partial_failure" if applied_results else "failed"
+            pending.status = apply_status
+            pending.updated_at = now
+            pending.applied_files = applied_results
+            pending.failed_files = failed_results
+            pending.skipped_files = skipped_paths
+
+            task_state.status = apply_status
+            task_state.last_updated_at = now
+            task_state.files_changed = [res.path for res in applied_results]
+            task_state.applied_file_results = applied_results
+            task_state.failed_files = failed_results
+            task_state.skipped_files = skipped_paths
+            task_state.last_error = str(failure_exc)
+
+            project.coding_status = apply_status
+            project.current_stage = "coding"
+            project.updated_at = now
+            _write_project_atomic(project, factory_root)
+
+            summary_msg = (
+                f"Partially applied task '{pending.task_id}': wrote {len(applied_results)} file(s), "
+                f"failed on '{failed_results[0].path}' ({failed_results[0].error}). "
+                "Task was NOT marked complete."
+                if applied_results
+                else f"Failed to apply task '{pending.task_id}' on '{failed_results[0].path}': {failed_results[0].error}"
+            )
+            raise CodingApplyError(
+                message=summary_msg,
+                status_code=_map_workspace_write_error_status(failure_exc),
+                apply_status=apply_status,
+                applied_files=applied_results,
+                failed_files=failed_results,
+                skipped_files=skipped_paths,
+                project=project,
+            )
+
+        # Complete success across all proposed files
+        pending.status = "applied"
+        pending.applied_at = now
+        pending.updated_at = now
+        pending.applied_files = applied_results
+        pending.failed_files = []
+        pending.skipped_files = []
+
+        project.coding_history = (project.coding_history + [pending.model_copy(deep=True)])[
+            -MAX_CODING_HISTORY_ITEMS:
+        ]
+        project.pending_coding_proposal = None
+
+        task_state.status = "applied"
+        task_state.active_proposal_id = None
+        task_state.last_updated_at = now
+        task_state.last_applied_at = now
+        task_state.files_changed = [res.path for res in applied_results]
+        task_state.applied_file_results = applied_results
+        task_state.failed_files = []
+        task_state.skipped_files = []
+        task_state.last_error = None
+        task_state.stale_reason = None
+
+        project.current_stage = "coding"
+        project.next_stage = "testing"
+        project.next_stage_status = "not_implemented_in_phase_3"
+        project.next_stage_note = (
+            f"Changes applied for {pending.task_id}! Testing is the next planned stage and is not implemented in Phase 3."
+        )
+        _refresh_overall_coding_status(project)
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+
+        return ApplyCodingProposalResponse(
+            status="applied",
+            detail=(
+                f"Applied {len(applied_results)} file change(s) for task '{pending.task_id}' "
+                f"({pending.task_title})."
+            ),
+            proposal_id=clean_proposal_id,
+            task_id=pending.task_id,
+            applied_files=applied_results,
+            failed_files=[],
+            skipped_files=[],
+            project=project,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1435,4 +2453,128 @@ async def generate_design_draft(
         prompt=prompt,
         response_schema=DesignDraft,
         parser_fn=parse_and_validate_design_output,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Coding Agent Specialist Role (Phase 3 — Same Configured Gemini Model)
+# ---------------------------------------------------------------------------
+
+CODING_AGENT_SYSTEM_INSTRUCTION = (
+    "You are PyCraft's Coding Agent role, a specialist software implementation role "
+    "operating on the configured Gemini model.\n"
+    "Your job is to prepare a clean, focused, reviewable code change proposal for ONLY the ONE "
+    "selected implementation task from an approved design.\n\n"
+    "Strict Rules:\n"
+    "1. Work strictly within the approved requirements, approved design, selected task, and safely read workspace files provided.\n"
+    "2. Do NOT alter requirements, the approved design, or the task plan.\n"
+    "3. You are ONLY preparing a pending proposal for human review — NEVER claim files were already written, tests were run, or shell commands executed.\n"
+    "4. Make the smallest focused changes needed for the selected task.\n"
+    "5. Follow workspace safety rules strictly:\n"
+    f"   - Maximum {MAX_CODING_PROPOSAL_FILES} files per proposal.\n"
+    "   - Use ONLY clean workspace-relative paths (e.g. 'src/app.py', 'index.html'). NEVER use absolute paths, '..', hidden dotfiles (like .env, .git), credentials, or binary files.\n"
+    "   - Set `change_type` to 'update' if the file path is already listed under Existing Workspace Files, or 'create' if it is a new file.\n"
+    "   - Provide COMPLETE, working UTF-8 file contents for every proposed file (never placeholders or ellipsis like '# ... rest unchanged ...').\n"
+    "6. Keep explanations crisp and practical:\n"
+    "   - `approach_summary`: brief overview of the implementation approach for this task.\n"
+    "   - `files`: list of `{ \"path\", \"change_type\", \"content\", \"reason\" }`.\n"
+    "   - `notes`: optional short notes for the reviewer (e.g. manual checks or next task hooks).\n"
+    "7. Return ONLY valid JSON matching the requested schema."
+)
+
+
+def parse_and_validate_coding_output(response: Any) -> CodingProposalDraft:
+    """Parse and strictly validate Gemini's Coding Agent output."""
+    return _parse_structured_output(
+        response=response,
+        model_cls=CodingProposalDraft,
+        completeness_fn=validate_coding_proposal_completeness,
+        role_label="Coding Agent",
+    )
+
+
+def _format_coding_prompt(
+    project: FactoryProject,
+    task: ImplementationTask,
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+) -> str:
+    """Assemble strict approved context and safe workspace contents for the Coding Agent."""
+    reqs = project.requirements
+    design = project.design
+    assert reqs is not None and design is not None
+
+    def fmt_list(items: List[str]) -> str:
+        return "\n".join(f"- {item}" for item in items) if items else "- (None)"
+
+    components_text = "\n".join(
+        f"- {c.name}: {c.responsibility}" for c in design.components
+    )
+    tasks_overview = "\n".join(
+        f"- {t.id}{' [SELECTED]' if t.id == task.id else ''}: {t.description}"
+        for t in design.implementation_tasks
+    )
+
+    workspace_listing = (
+        "\n".join(f"- {p}" for p in all_workspace_files[:50])
+        if all_workspace_files
+        else "- (Workspace is currently empty)"
+    )
+
+    if context_files:
+        file_blocks = []
+        for path, content in context_files.items():
+            file_blocks.append(f"--- BEGIN WORKSPACE FILE: {path} ---\n{content}\n--- END WORKSPACE FILE: {path} ---")
+        context_text = "\n\n".join(file_blocks)
+    else:
+        context_text = "(No existing readable workspace files yet.)"
+
+    task_title = _derive_task_title(task.description)
+    deps_text = ", ".join(task.dependencies) if task.dependencies else "None"
+
+    return (
+        f"Project Name: {project.name}\n\n"
+        "Approved Requirements Summary:\n"
+        f"Problem Statement: {reqs.problem_statement}\n"
+        f"Intended Users:\n{fmt_list(reqs.intended_users)}\n"
+        f"Functional Requirements:\n{fmt_list(reqs.functional_requirements)}\n"
+        f"Non-Functional Requirements:\n{fmt_list(reqs.non_functional_requirements)}\n\n"
+        "Approved Design Overview:\n"
+        f"Design Summary: {design.design_summary}\n"
+        f"Components:\n{components_text}\n"
+        f"Data Flow:\n{fmt_list(design.data_flow)}\n"
+        f"Ordered Task Plan:\n{tasks_overview}\n\n"
+        "=== SELECTED TASK FOR THIS PROPOSAL ===\n"
+        f"Task ID: {task.id}\n"
+        f"Task Title: {task_title}\n"
+        f"Task Description: {task.description}\n"
+        f"Dependencies: {deps_text}\n"
+        f"Acceptance Criteria:\n{fmt_list(task.acceptance_criteria)}\n\n"
+        "=== EXISTING WORKSPACE FILES ===\n"
+        f"{workspace_listing}\n\n"
+        "=== SAFELY READ WORKSPACE FILE CONTENTS ===\n"
+        f"{context_text}\n\n"
+        f"Prepare a focused change proposal implementing ONLY task '{task.id}'."
+    )
+
+
+async def generate_coding_proposal_draft(
+    project: FactoryProject,
+    task: ImplementationTask,
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+) -> CodingProposalDraft:
+    """Run the Coding Agent specialist role on approved project context and safe workspace reads."""
+    prompt = _format_coding_prompt(
+        project=project,
+        task=task,
+        all_workspace_files=all_workspace_files,
+        context_files=context_files,
+    )
+    return await _invoke_structured_gemini_role(
+        role_label="Coding Agent",
+        system_instruction=CODING_AGENT_SYSTEM_INSTRUCTION,
+        prompt=prompt,
+        response_schema=CodingProposalDraft,
+        parser_fn=parse_and_validate_coding_output,
     )

@@ -27,8 +27,13 @@ from app.agent import (
     check_user_delete_confirmation,
 )
 from app.factory import (
+    ApplyCodingProposalResponse,
+    ApproveAndApplyProposalRequest,
     ApproveDesignRequest,
     ApproveRequirementsRequest,
+    CancelCodingProposalRequest,
+    CodingApplyError,
+    CodingProposalStaleError,
     DesignDraft,
     DesignStaleError,
     FactoryConfigError,
@@ -36,21 +41,28 @@ from app.factory import (
     FactoryProject,
     FactoryProjectSummary,
     FactoryUpstreamError,
+    GenerateCodingProposalRequest,
     GenerateRequirementsRequest,
+    OverwriteConfirmationRequiredError,
     ProjectCreateRequest,
     ProjectUpdateRequest,
     RequirementsDraft,
     StageAccessResponse,
     StageNotApprovedError,
     StageNotImplementedError,
+    apply_coding_proposal,
     approve_project_design,
     approve_project_requirements,
+    cancel_coding_proposal,
     check_next_stage_access,
     create_project,
+    generate_coding_proposal_draft,
     generate_design_draft,
     generate_requirements_draft,
     get_project,
     list_projects,
+    prepare_coding_task_context,
+    save_generated_coding_proposal,
     save_generated_design,
     save_generated_requirements,
     update_project_design,
@@ -667,7 +679,7 @@ def _handle_factory_storage_error(exc: Exception, project_id: str = "") -> HTTPE
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     if isinstance(exc, PermissionError):
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    if isinstance(exc, (StageNotApprovedError, DesignStaleError)):
+    if isinstance(exc, (StageNotApprovedError, DesignStaleError, CodingProposalStaleError)):
         return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     if isinstance(exc, StageNotImplementedError):
         return HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=str(exc))
@@ -909,6 +921,125 @@ async def approve_factory_design_endpoint(
 
 
 @app.post(
+    "/factory/projects/{project_id}/coding/propose",
+    response_model=FactoryProject,
+    summary="Prepare a focused coding proposal for one approved design task",
+    tags=["factory"],
+)
+async def propose_factory_coding_endpoint(
+    project_id: str,
+    payload: GenerateCodingProposalRequest,
+):
+    """
+    Use PyCraft's Coding Agent specialist role (running on the configured Gemini model)
+    to prepare a reviewable file-change proposal for ONE task from the approved design.
+    Saves the proposal on the project without modifying any files inside workspace/.
+    """
+    try:
+        project, selected_task, all_workspace_files, context_files = prepare_coding_task_context(
+            project_id=project_id,
+            task_id=payload.task_id,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+    try:
+        draft = await generate_coding_proposal_draft(
+            project=project,
+            task=selected_task,
+            all_workspace_files=all_workspace_files,
+            context_files=context_files,
+        )
+    except Exception as exc:
+        raise _handle_factory_ai_error(exc, "Coding Agent", project_id)
+
+    try:
+        return save_generated_coding_proposal(
+            project_id=project_id,
+            task_id=selected_task.id,
+            draft=draft,
+            context_files_read=list(context_files.keys()),
+            expected_requirements_approved_at=project.approved_at,
+            expected_design_approved_at=project.design_approved_at,
+        )
+    except Exception as exc:
+        if isinstance(exc, FactoryOutputError):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            )
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/coding/cancel",
+    response_model=FactoryProject,
+    summary="Cancel the current pending coding proposal without writing files",
+    tags=["factory"],
+)
+async def cancel_factory_coding_endpoint(
+    project_id: str,
+    payload: CancelCodingProposalRequest | None = Body(default=None),
+):
+    """Cancel the pending coding proposal without altering workspace files."""
+    try:
+        return cancel_coding_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id if payload else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/coding/apply",
+    response_model=ApplyCodingProposalResponse,
+    summary="Approve and apply the exact displayed coding proposal to the workspace",
+    tags=["factory"],
+)
+async def apply_factory_coding_endpoint(
+    project_id: str,
+    payload: ApproveAndApplyProposalRequest,
+):
+    """
+    Explicitly approve and apply the pending coding proposal via safe workspace tools.
+    Respects existing-file overwrite confirmation rules and reports partial failures accurately.
+    """
+    try:
+        return apply_coding_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id,
+            approved=payload.approved,
+            confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
+        )
+    except OverwriteConfirmationRequiredError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": str(exc),
+                "conflict_type": "overwrite_confirmation_required",
+                "existing_files": exc.existing_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except CodingApplyError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": str(exc),
+                "status": exc.apply_status,
+                "conflict_type": "apply_failed",
+                "applied_files": [item.model_dump() for item in exc.applied_files],
+                "failed_files": [item.model_dump() for item in exc.failed_files],
+                "skipped_files": exc.skipped_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
     "/factory/projects/{project_id}/stages/{stage_name}",
     response_model=StageAccessResponse,
     summary="Stage transition gate for Factory stages",
@@ -918,8 +1049,9 @@ async def advance_factory_stage_endpoint(project_id: str, stage_name: str):
     """
     Enforce the Factory stage gates:
     - 'design' requires approved requirements (returns HTTP 409 otherwise, 200 when ready).
-    - Later stages ('coding', 'testing', etc.) require both approved requirements and
-      approved non-stale design (HTTP 409 otherwise), and return HTTP 501 in Phase 2.
+    - 'coding' requires both approved requirements and approved non-stale design (200 when ready).
+    - Later stages ('testing', 'debugging', 'documentation') require approved requirements and
+      design (409 otherwise) and return HTTP 501 in Phase 3.
     """
     try:
         return check_next_stage_access(project_id=project_id, stage_name=stage_name)

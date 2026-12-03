@@ -33,7 +33,7 @@ PyCraft/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
 │   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
-│   ├── factory.py            # Factory project persistence, Requirements & Design roles, and stage gates
+│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding roles, and stage gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
 │       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
@@ -48,7 +48,8 @@ PyCraft/
 │   ├── test_delete_tool.py   # Automated test suite for safe file deletion & confirmation
 │   ├── test_interface_and_fix.py # UI contracts & workspace preview tests
 │   ├── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
-│   └── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
+│   ├── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
+│   └── test_factory_phase3.py    # Automated test suite for Factory Phase 3 & Coding Agent
 ├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
@@ -443,8 +444,44 @@ Each generated or edited Design Draft includes:
 2. Open or create a project and confirm **Generate Design** stays disabled until you click **Approve Requirements**.
 3. Click **Approve Requirements**, then click **Generate Design** to inspect the components, data flow, ordered tasks, risks, assumptions, decisions, and optional Mermaid source.
 4. Click **Edit Design**, add or update a component or task, click **Save Design Edits**, and verify the status returns to **Draft — Pending Approval**.
-5. Click **Approve Design** and refresh the page to confirm the approved design, timestamp, and locked **Coding Stage (Not implemented in Phase 2)** badge persist cleanly.
+5. Click **Approve Design** and refresh the page to confirm the approved design, timestamp, and unlocked **Coding Stage** persist cleanly.
 6. Edit requirements again on that project and confirm the Design card immediately displays the **Stale** warning and blocks approval until updated.
+
+---
+
+## Software Factory — Phase 3: Task-Based Coding Agent
+
+In **Factory Phase 3**, any project with **explicitly approved requirements and a current approved design** can run a specialist **Coding Agent** on one chosen task from the approved implementation plan, inspect every full file change before touching disk, cancel or explicitly approve applying that exact proposal, and automatically refresh the Workspace panel.
+
+### How the Coding Agent Works (Specialist Role, Same Configured Model)
+- Like the Requirements Analyst and Design Agent, the **Coding Agent** is a distinct specialist role running on your same configured Gemini model (`GEMINI_MODEL` via the backend `google-genai` SDK) — **not a separate AI model**.
+- It strictly receives the project's approved requirements, approved design, ONE selected implementation task, and existing workspace files safely read via `list_workspace_files()` and `read_workspace_file()` in `app/workspace.py` (capped at `10` context files and `64 KB` cumulative text; excluded/hidden/sensitive/binary/oversized files are never read).
+- Generating a proposal **never writes or edits workspace files directly**. The proposal (`CodingProposalRecord`) is stored inside the project metadata outside `workspace/` with:
+  - Selected `task_id` and `task_title`
+  - Short approach explanation (`approach_summary`) and reviewer notes
+  - Each proposed relative `path`, `change_type` (`create` vs `update`), complete UTF-8 `content`, and `reason`
+- Safety limits enforced on every proposal: maximum `8` files per proposal, maximum `100 KB` per file (matching `app/workspace.py`), maximum `256 KB` cumulative proposed content per proposal, no duplicate paths, and strict workspace containment validation.
+
+### Approval, Overwrite & Stale-Data Protections
+- **Review Before Write:** Full file contents are rendered safely in the browser via `.textContent` before you click **Approve & Apply Changes** (`POST /factory/projects/{id}/coding/apply`) or **Cancel Proposal** (`POST /factory/projects/{id}/coding/cancel`).
+- **Workspace Safeguards & Overwrite Confirmation:** Every path is revalidated through `validate_and_resolve_path(..., for_write=True)` and `write_workspace_file(...)` on apply. If a proposal would overwrite an existing workspace file, the backend returns `HTTP 409 Conflict` (`overwrite_confirmation_required`) and the UI asks for explicit confirmation naming the exact file path(s) before proceeding.
+- **Accurate Partial-Failure Handling:** If writing one file succeeds and a later file fails, the task records `partial_failure` (never falsely marked `applied`/complete) and reports written, failed, and skipped files clearly.
+- **Stale Invalidation:** Updating the project idea, editing/regenerating requirements, or editing/regenerating design marks dependent tasks and pending proposals `stale` and blocks applying stale proposals (`HTTP 409`) until upstream stages are approved again and a fresh proposal is prepared.
+- **Scope Limit:** **Testing** is displayed as the next planned stage and remains unavailable in Phase 3 (`HTTP 501 Not Implemented`). Phase 3 does not run tests or execute shell commands.
+
+### Factory Phase 3 API Endpoints
+- `POST /factory/projects/{project_id}/coding/propose` — Prepare a reviewable `CodingProposalRecord` for one approved task (`{ "task_id": "TASK-1" }`).
+- `POST /factory/projects/{project_id}/coding/cancel` — Cancel the current pending proposal without touching workspace files.
+- `POST /factory/projects/{project_id}/coding/apply` — Explicitly approve and apply the exact displayed proposal (`proposal_id`, `approved`, `confirmed_overwrite_paths`).
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Returns `200` for `design` / `coding` once upstream stages are approved, and `501` for `testing` / later stages in Phase 3.
+
+### Manual Verification Steps (Phase 3 Browser Walkthrough)
+1. Start the server (`.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`) and open **🏭 Factory**.
+2. Confirm **Task-Based Coding** stays locked until both requirements and design are explicitly approved.
+3. Select a task (e.g., `TASK-1`) and click **Prepare Proposal**. Verify the proposal appears with `create`/`update` badges and complete proposed contents, while Workspace file count has NOT changed yet.
+4. Click **Cancel Proposal** once to verify cancellation leaves workspace untouched, then prepare again and click **Approve & Apply Changes**.
+5. Verify Workspace updates automatically, preview the newly written file, and confirm preparing an update to that existing file triggers an explicit overwrite confirmation dialog before writing.
+6. Refresh the page and verify persisted task status and changed file records remain intact.
 
 ---
 

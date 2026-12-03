@@ -248,7 +248,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertEqual(data["design_based_on_requirements_approved_at"], proj["approved_at"])
         self.assertEqual(data["current_stage"], "design")
         self.assertEqual(data["next_stage"], "coding")
-        self.assertEqual(data["next_stage_status"], "not_implemented_in_phase_2")
+        self.assertEqual(data["next_stage_status"], "locked_until_design_approved")
 
         self.assertEqual(data["design"]["design_summary"], mock_payload["design_summary"])
         self.assertEqual(len(data["design"]["components"]), 3)
@@ -564,7 +564,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         res_draft_design = self.client.post(f"/factory/projects/{proj_id}/stages/coding")
         self.assertEqual(res_draft_design.status_code, 409)
 
-        # Design approved -> design gate returns 200, coding returns 501 (not implemented in Phase 2)
+        # Design approved -> design & coding gates return 200, testing returns 501 (not implemented in Phase 3)
         self.client.post(f"/factory/projects/{proj_id}/design/approve", json={"approved": True})
 
         res_design_gate = self.client.post(f"/factory/projects/{proj_id}/stages/design")
@@ -572,8 +572,11 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertTrue(res_design_gate.json()["allowed"])
 
         res_coding_gate = self.client.post(f"/factory/projects/{proj_id}/stages/coding")
-        self.assertEqual(res_coding_gate.status_code, 501)
-        self.assertIn("not implemented in Phase 2", res_coding_gate.json()["detail"])
+        self.assertEqual(res_coding_gate.status_code, 200)
+        self.assertTrue(res_coding_gate.json()["allowed"])
+
+        res_testing_gate = self.client.post(f"/factory/projects/{proj_id}/stages/testing")
+        self.assertEqual(res_testing_gate.status_code, 501)
 
         # Workspace stays untouched
         self.assertEqual(list(Path(self.workspace_dir).iterdir()), [])
@@ -710,7 +713,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertIn("/design/generate", js)
         self.assertIn("/design/approve", js)
         self.assertIn("designViewMermaid.textContent = mermaidSource", js)
-        self.assertIn("Coding Stage (Not implemented in Phase 2)", js)
+        self.assertIn("Testing Stage (Not implemented in Phase 3)", js)
 
 
 if __name__ == "__main__":
