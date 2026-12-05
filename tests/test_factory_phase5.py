@@ -291,7 +291,7 @@ class FactoryPhase5Tests(unittest.TestCase):
         )
         self.assertEqual(
             self.client.post(f"/factory/projects/{no_run_id}/stages/documentation").status_code,
-            501,
+            200,
         )
 
         # 2) Passing test run -> blocked (409)
@@ -693,7 +693,7 @@ class FactoryPhase5Tests(unittest.TestCase):
             'id="factory-documentation-stage-card"',
         ]:
             self.assertIn(html_id, html)
-        for forbidden in ("Phase 1", "Phase 2", "Phase 3", "Phase 4", "Phase 5"):
+        for forbidden in ("Phase 1", "Phase 2", "Phase 3", "Phase 4", "Phase 5", "Phase 6"):
             self.assertNotIn(forbidden, html)
 
         css = self.client.get("/static/styles.css").text
@@ -709,7 +709,7 @@ class FactoryPhase5Tests(unittest.TestCase):
         self.assertIn("/debugging/repair/apply", js)
         self.assertIn("debuggingTestOutputCode.textContent", js)
         self.assertIn("factoryInvestigateFailureBtn.hidden = !elig.eligible", js)
-        self.assertIn("Documentation Stage (Not implemented in Phase 5)", js)
+        self.assertIn("Open Documentation Stage", js)
 
 
 if __name__ == "__main__":

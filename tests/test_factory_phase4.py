@@ -245,7 +245,7 @@ class FactoryPhase4Tests(unittest.TestCase):
         )
         self.assertEqual(bad_task.status_code, 400)
 
-        # Stage gate checks: testing unlocked (200), debugging requires failure (409), documentation 501
+        # Stage gate checks: testing unlocked (200), debugging requires failure (409), documentation unlocked (200)
         self.assertEqual(
             self.client.post(f"/factory/projects/{approved_id}/stages/testing").status_code,
             200,
@@ -255,8 +255,8 @@ class FactoryPhase4Tests(unittest.TestCase):
             409,
         )
         doc_gate = self.client.post(f"/factory/projects/{approved_id}/stages/documentation")
-        self.assertEqual(doc_gate.status_code, 501)
-        self.assertIn("not implemented in Phase 5", doc_gate.json()["detail"])
+        self.assertEqual(doc_gate.status_code, 200)
+        self.assertTrue(doc_gate.json()["allowed"])
 
     def test_testing_agent_safe_context_excludes_secrets_and_never_writes_files(self):
         project_id = self._create_approved_project(apply_task_1=True)
@@ -982,7 +982,7 @@ class FactoryPhase4Tests(unittest.TestCase):
         self.assertIn("/testing/files/apply", js)
         self.assertIn("/testing/run", js)
         self.assertIn("testingRunOutputCode.textContent", js)
-        self.assertIn("Documentation Stage (Not implemented in Phase 5)", js)
+        self.assertIn("Open Documentation Stage", js)
 
 
 if __name__ == "__main__":

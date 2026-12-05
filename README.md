@@ -33,7 +33,7 @@ PyCraft/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
 │   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
-│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding/Testing/Debugging roles, and stage gates
+│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding/Testing/Debugging/Documentation roles & gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
 │       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
@@ -51,7 +51,8 @@ PyCraft/
 │   ├── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
 │   ├── test_factory_phase3.py    # Automated test suite for Factory Phase 3 & Coding Agent
 │   ├── test_factory_phase4.py    # Automated test suite for Factory Phase 4 & Testing Agent
-│   └── test_factory_phase5.py    # Automated test suite for Factory Phase 5 & Debugging Agent
+│   ├── test_factory_phase5.py    # Automated test suite for Factory Phase 5 & Debugging Agent
+│   └── test_factory_phase6.py    # Automated test suite for Factory Phase 6 & Documentation Agent
 ├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
@@ -531,13 +532,12 @@ In **Factory Phase 5**, any project with approved requirements, an approved non-
 - **Grounded Evidence vs Hypotheses:** The Debugging Agent receives the exact saved test output, saved test plan/cases, approved requirements and design, related implementation task, and workspace files safely read via `app/workspace.py` (`MAX_CODING_CONTEXT_FILES`, `MAX_CODING_CONTEXT_BYTES`, secret/binary exclusions). Its structured response strictly separates factual `observed_evidence` from `likely_cause_hypotheses` (explicitly marked `is_proven=False` unless directly demonstrated by the inspected code and output) alongside `confidence_notes`, `affected_files`, traceability links, `recommended_repair`, and `verification_steps`.
 - **Review-Before-Write Repairs:** Investigating a failure never modifies workspace files or runs tests. Optional proposed repairs (`repair_files`, max `8` files / `100 KB` per file) remain pending inside project metadata until explicitly **Cancelled** (`POST /factory/projects/{id}/debugging/repair/cancel`) or **Approved & Applied** (`POST /factory/projects/{id}/debugging/repair/apply`).
 - **Safeguards & Manual Re-Test Loop:** Applying a repair revalidates every path via `app/workspace.py`, enforces existing-file overwrite confirmation (`HTTP 409 overwrite_confirmation_required`), reports partial failures cleanly, marks the prior test result **`stale`**, and **never auto-runs tests or loops fixes**. To verify whether the repair worked, the user returns to Stage 4 and explicitly approves a fresh allowlisted test run.
-- **Scope Limit:** Stage 6 (**Documentation**) appears as planned next and returns `HTTP 501 Not Implemented` in Phase 5.
+- **Scope Note:** Now completed end-to-end across all 6 Software Factory stages via Phase 6 Documentation below.
 
 ### Factory Phase 5 API Endpoints
 - `POST /factory/projects/{project_id}/debugging/investigate` — Investigate the active non-stale failed/timed_out run and persist diagnosis + optional pending repair proposal.
 - `POST /factory/projects/{project_id}/debugging/repair/cancel` — Cancel the active pending repair proposal without writing to workspace.
 - `POST /factory/projects/{project_id}/debugging/repair/apply` — Explicitly approve and apply the displayed repair proposal (`proposal_id`, `approved`, `confirmed_overwrite_paths`) and mark previous test results stale.
-- `POST /factory/projects/{project_id}/stages/{stage_name}` — Returns `200`/`409` for `debugging` based on failure eligibility and `501` for `documentation` in Phase 5.
 
 ### Manual Verification Steps (Phase 5 Browser Walkthrough)
 1. Approve requirements/design, implement a task via Coding, save a test file in Testing, and run tests so a real assertion failure (`failed`) is saved.
@@ -545,6 +545,26 @@ In **Factory Phase 5**, any project with approved requirements, an approved non-
 3. Inspect the **Saved Test Output (Observed Facts)** panel separately from the **Debugging Diagnosis** (`Observed Evidence` vs `Hypothesis (Not Proven)` / `Confirmed by Evidence` badges, affected files, and confidence notes).
 4. Review the complete proposed repair file contents under **Proposed Repair Changes**. Click **Cancel Repair** once to confirm files remain untouched, or click **Approve & Apply Repair** (confirm overwrite if prompted).
 5. Confirm prior test results show **Stale** and the re-test banner appears, then click **Go to Stage 4 Execution** and explicitly approve a fresh test run to confirm the fix passes.
+
+---
+
+## Software Factory — Phase 6: Documentation Agent & End-to-End Pipeline
+
+In **Factory Phase 6**, any project with **current approved requirements and approved non-stale design** unlocks Stage 6 (**Documentation Agent**, running on the same configured Gemini model `GEMINI_MODEL`) and completes the 6-stage end-to-end SDLC pipeline tracker (**Requirements -> Design -> Coding -> Testing -> Debugging -> Documentation**).
+
+### Key Workflow & Safeguards
+- **Grounded Evidence:** Documentation receives approved requirements, approved design components/tasks, coding task completion status, saved test plans and exact test-run records (explicitly reporting `not_run` / `failed` / `stale` / `passed` honestly), saved debugging diagnoses/repairs, and workspace files/manifests safely read through `app/workspace.py`. Setup instructions note `setup_verified_from_files` vs `unconfirmed_commands_notes`.
+- **Secret & Path Hygiene:** Both prompts and validated/edited documentation reject secret-like tokens/keys and machine-specific absolute paths (`C:\Users\...`, `/Users/...`, `/home/...`).
+- **Draft -> Review/Edit -> Cancel or Approve Save:** Generated documentation stays pending inside project JSON until reviewed. Users can edit the target path and Markdown content (`PUT /factory/projects/{id}/documentation/draft`), cancel cleanly without touching workspace files (`POST .../documentation/cancel`), or explicitly approve saving (`POST .../documentation/apply`) through `app/workspace.py` path checks, `100 KB` size guard, and overwrite confirmation (`HTTP 409 overwrite_confirmation_required`). Saving never commits or pushes anything automatically.
+- **Automatic Downstream Staleness:** Editing requirements or design, modifying workspace files, running Stage 4 tests, or updating Stage 5 debugging diagnoses automatically marks dependent documentation drafts or saved docs **stale** and prompts regeneration.
+- **Truthful End-to-End Stage View:** Every stage card displays its real approval/save/stale/blocked status badge (`Complete`, `Awaiting Review`, `Blocked`, `Stale`, `Not Started`, `Failed`) and links directly to its saved output or review controls.
+
+### Factory Phase 6 API Endpoints
+- `POST /factory/projects/{project_id}/documentation/generate` — Generate a reviewable `DocumentationDraft` without modifying workspace files (`{ "target_path": "README.md" }`).
+- `PUT /factory/projects/{project_id}/documentation/draft` — Edit the pending draft's target path, title, summary, or Markdown content in metadata only.
+- `POST /factory/projects/{project_id}/documentation/cancel` — Cancel the pending documentation proposal without altering workspace files.
+- `POST /factory/projects/{project_id}/documentation/apply` — Explicitly approve and write the exact reviewed documentation file to `workspace/`.
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Returns `200`/`409` across all six stages (`design`, `coding`, `testing`, `debugging`, `documentation`).
 
 ---
 

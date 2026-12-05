@@ -85,6 +85,10 @@ TEST_EXECUTION_TIMEOUT_SECONDS = 20
 MAX_TEST_OUTPUT_CHARS = 16000
 MAX_DEBUGGING_HISTORY_ITEMS = 10
 MAX_DEBUG_EVIDENCE_EXCERPT_CHARS = 8000
+MAX_DOC_CONTEXT_FILES = 15
+MAX_DOC_CONTEXT_BYTES = 96 * 1024
+MAX_DOC_HISTORY_ITEMS = 10
+DEFAULT_DOC_TARGET_PATH = "README.md"
 EXECUTION_WARNING_NOTICE = (
     "Approving this test run executes the displayed command directly inside your "
     "configured workspace directory (without shell interpretation). Workspace path "
@@ -145,6 +149,14 @@ class TestExecutionBlockedError(Exception):
 
 class DebuggingBlockedError(Exception):
     """Raised when Debugging investigation or repair apply violates eligibility or stale rules."""
+
+    def __init__(self, message: str, status_code: int = 409):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class DocumentationBlockedError(Exception):
+    """Raised when Documentation generation, edit, cancel, or save violates stage/stale rules."""
 
     def __init__(self, message: str, status_code: int = 409):
         super().__init__(message)
@@ -258,6 +270,110 @@ def redact_secret(text: str, secret: str) -> str:
     if secret and secret in text:
         return text.replace(secret, "[REDACTED]")
     return text
+
+
+_SECRET_TOKEN_REGEXES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Google/Gemini API key", re.compile(r"\bAIza[0-9A-Za-z_-]{20,}\b")),
+    ("API key token", re.compile(r"\b(?:sk|rk|pk)-(?:live|test|proj|[A-Za-z0-9])[A-Za-z0-9_-]{14,}\b")),
+    ("GitHub personal access token", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[0-9A-Za-z]{20,}\b")),
+    ("GitHub fine-grained token", re.compile(r"\bgithub_pat_[0-9A-Za-z_]{20,}\b")),
+    ("Slack token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
+    ("Private key block", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
+)
+
+_SECRET_ASSIGNMENT_REGEX = re.compile(
+    r"(?i)\b(GEMINI_API_KEY|API_KEY|SECRET_KEY|ACCESS_TOKEN|AUTH_TOKEN|PASSWORD)\b\s*[:=]\s*['\"]?([^\s'\"`<>]{12,})['\"]?"
+)
+_SAFE_PLACEHOLDER_PREFIXES = (
+    "your_",
+    "your-",
+    "replace_",
+    "example",
+    "placeholder",
+    "[redacted",
+    "changeme",
+    "xxx",
+    "dummy",
+    "fake_",
+    "test_",
+)
+
+_MACHINE_PATH_REGEXES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("Windows drive path", re.compile(r"\b[A-Za-z]:\\(?:Users|Windows|Program Files|[^\s\\/:*?\"<>|]+\\[^\s`\"']*)")),
+    ("Windows forward-slash drive path", re.compile(r"\b[A-Za-z]:/(?:Users|Windows|Program Files|[^\s/`\"']+)")),
+    ("UNC network path", re.compile(r"\\\\[A-Za-z0-9_.-]+\\[^\s`\"']+")),
+    ("POSIX user home path", re.compile(r"(?<![A-Za-z0-9_.-])/(?:Users|home)/[A-Za-z0-9._-]+(?:/[^\s`\"']*)?")),
+)
+
+
+def _scrub_secrets_and_machine_paths(
+    text: str,
+    workspace_root: Optional[Path] = None,
+) -> str:
+    """Scrub configured secrets, token strings, and local machine paths from prompt evidence."""
+    if not text:
+        return ""
+    cleaned = text
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key and api_key.lower() not in _PLACEHOLDER_KEYS:
+        cleaned = redact_secret(cleaned, api_key)
+
+    for root_candidate in (workspace_root, _PROJECT_ROOT, Path.home()):
+        if root_candidate is None:
+            continue
+        for variant in {str(root_candidate), root_candidate.as_posix()}:
+            if variant and len(variant) >= 4:
+                cleaned = cleaned.replace(variant, "workspace")
+
+    for _, pat in _SECRET_TOKEN_REGEXES:
+        cleaned = pat.sub("[REDACTED]", cleaned)
+
+    def _scrub_assign(match: re.Match[str]) -> str:
+        val = match.group(2)
+        if val.lower().startswith(_SAFE_PLACEHOLDER_PREFIXES) or val.startswith("$"):
+            return match.group(0)
+        return f"{match.group(1)}=[REDACTED]"
+
+    cleaned = _SECRET_ASSIGNMENT_REGEX.sub(_scrub_assign, cleaned)
+    for _, pat in _MACHINE_PATH_REGEXES:
+        cleaned = pat.sub("<workspace-path>", cleaned)
+    return cleaned
+
+
+def _find_secret_or_machine_path_issue(
+    text: str,
+    workspace_root: Optional[Path] = None,
+) -> Optional[str]:
+    """Return a descriptive error string if text contains secret-like values or machine-specific paths."""
+    if not text:
+        return None
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key and api_key.lower() not in _PLACEHOLDER_KEYS and len(api_key) >= 8 and api_key in text:
+        return "Generated or edited documentation cannot include the configured API key value."
+
+    for label, pat in _SECRET_TOKEN_REGEXES:
+        if pat.search(text):
+            return f"Documentation cannot expose secret-like credential values ({label})."
+
+    for match in _SECRET_ASSIGNMENT_REGEX.finditer(text):
+        val = match.group(2)
+        if not (val.lower().startswith(_SAFE_PLACEHOLDER_PREFIXES) or val.startswith("$")):
+            return f"Documentation cannot include real credential/password values for '{match.group(1)}'."
+
+    roots_to_check = [Path.home(), _PROJECT_ROOT]
+    if workspace_root is not None:
+        roots_to_check.append(workspace_root)
+    for r in roots_to_check:
+        for variant in {str(r), r.as_posix()}:
+            if variant and len(variant) >= 4 and variant in text:
+                return "Documentation cannot expose machine-specific absolute directory paths."
+
+    for label, pat in _MACHINE_PATH_REGEXES:
+        if pat.search(text):
+            return f"Documentation cannot contain machine-specific absolute paths ({label}). Use workspace-relative paths instead."
+
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -1241,20 +1357,282 @@ class ApproveRepairProposalRequest(BaseModel):
         return _clean_text_value(v, "proposal_id", 64, allow_empty=False)
 
 
+# ---------------------------------------------------------------------------
+# Phase 6: Documentation Agent Models
+# ---------------------------------------------------------------------------
+
+class DocumentationDraft(BaseModel):
+    """Structured documentation draft returned by the Phase 6 Documentation Agent."""
+
+    title: str = Field(..., description="Concise project documentation title.")
+    target_path: str = Field(
+        default=DEFAULT_DOC_TARGET_PATH,
+        description="Safe workspace-relative target path (e.g. 'README.md' or 'docs/GUIDE.md').",
+    )
+    summary: str = Field(..., description="Short summary of what this documentation covers.")
+    markdown_content: str = Field(
+        ...,
+        description=(
+            "Complete UTF-8 Markdown document covering: Project overview, Main features, Architecture & components, "
+            "Setup & run instructions grounded in inspected files, Usage guide, Accurate tests & results summary, "
+            "and Clearly labeled possible future improvements."
+        ),
+    )
+    setup_verified_from_files: List[str] = Field(
+        default_factory=list,
+        description="Workspace files actually inspected to confirm setup/run instructions.",
+    )
+    unconfirmed_commands_notes: List[str] = Field(
+        default_factory=list,
+        description="Any setup/run commands or steps that could not be verified from workspace files.",
+    )
+    referenced_requirements: List[str] = Field(
+        default_factory=list,
+        description="Approved functional/non-functional requirement references covered.",
+    )
+    referenced_task_ids: List[str] = Field(
+        default_factory=list,
+        description="Implementation task IDs reflected in this document.",
+    )
+    referenced_test_run_id: Optional[str] = Field(
+        default=None,
+        description="Exact saved TestRunRecord ID cited, or None if no run exists.",
+    )
+    referenced_debugging_diagnosis_id: Optional[str] = Field(
+        default=None,
+        description="Exact saved DebuggingDiagnosisRecord ID cited, or None if none exists.",
+    )
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _validate_doc_title(cls, v: Any) -> str:
+        return _clean_text_value(v, "title", MAX_PROJECT_NAME_LEN + 80, allow_empty=False)
+
+    @field_validator("target_path", mode="before")
+    @classmethod
+    def _validate_doc_path_text(cls, v: Any) -> str:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return DEFAULT_DOC_TARGET_PATH
+        return _clean_text_value(v, "target_path", 500, allow_empty=False)
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _validate_doc_summary(cls, v: Any) -> str:
+        return _clean_text_value(v, "summary", MAX_IDEA_LEN, allow_empty=False)
+
+    @field_validator("markdown_content", mode="before")
+    @classmethod
+    def _validate_doc_markdown(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Field 'markdown_content' must be a string.")
+        if "\x00" in v:
+            raise ValueError("Field 'markdown_content' cannot contain null bytes.")
+        if not v.strip():
+            raise ValueError("Field 'markdown_content' cannot be empty.")
+        try:
+            encoded = v.encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise ValueError("Field 'markdown_content' must be valid UTF-8 text.") from exc
+        if len(encoded) > MAX_PROPOSAL_FILE_BYTES:
+            max_kb = MAX_PROPOSAL_FILE_BYTES // 1024
+            raise ValueError(f"Generated documentation exceeds maximum allowed size of {max_kb} KB.")
+        return v
+
+    @field_validator(
+        "setup_verified_from_files",
+        "unconfirmed_commands_notes",
+        "referenced_requirements",
+        "referenced_task_ids",
+        mode="before",
+    )
+    @classmethod
+    def _validate_doc_lists(cls, v: Any, info: Any) -> List[str]:
+        if v is None:
+            return []
+        return _clean_string_list(v, info.field_name)
+
+    @field_validator("referenced_test_run_id", "referenced_debugging_diagnosis_id", mode="before")
+    @classmethod
+    def _validate_optional_ref_ids(cls, v: Any, info: Any) -> Optional[str]:
+        if v is None:
+            return None
+        if isinstance(v, str) and not v.strip():
+            return None
+        return _clean_text_value(v, info.field_name, 80, allow_empty=False)
+
+
+class DocumentationProposalRecord(BaseModel):
+    """Persisted Phase 6 documentation proposal saved with the Factory project until approved."""
+
+    proposal_id: str
+    proposal_hash: str
+    target_path: str
+    change_type: Literal["create", "update"] = "create"
+    title: str
+    summary: str
+    markdown_content: str
+    setup_verified_from_files: List[str] = Field(default_factory=list)
+    unconfirmed_commands_notes: List[str] = Field(default_factory=list)
+    referenced_requirements: List[str] = Field(default_factory=list)
+    referenced_task_ids: List[str] = Field(default_factory=list)
+    referenced_test_run_id: Optional[str] = None
+    referenced_debugging_diagnosis_id: Optional[str] = None
+    context_files_read: List[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    applied_at: Optional[str] = None
+    based_on_requirements_approved_at: Optional[str] = None
+    based_on_design_approved_at: Optional[str] = None
+    based_on_coding_status: str = "not_started"
+    based_on_coding_applied_count: int = 0
+    based_on_last_test_run_id: Optional[str] = None
+    based_on_last_test_status: Optional[str] = None
+    based_on_last_diagnosis_id: Optional[str] = None
+    based_on_debugging_status: Optional[str] = None
+    workspace_fingerprint: Optional[str] = None
+    status: Literal[
+        "pending_review", "stale", "applied", "partial_failure", "failed", "cancelled"
+    ] = "pending_review"
+    stale: bool = False
+    stale_reason: Optional[str] = None
+    applied_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+
+
+class DocumentationState(BaseModel):
+    """Per-project Phase 6 Documentation Agent state persisted in project JSON."""
+
+    role: str = Field(default="Documentation Agent")
+    status: Literal[
+        "not_started",
+        "awaiting_approval",
+        "stale",
+        "cancelled",
+        "applied",
+        "partial_failure",
+        "failed",
+    ] = "not_started"
+    pending_proposal: Optional[DocumentationProposalRecord] = None
+    saved_document_path: Optional[str] = None
+    saved_at: Optional[str] = None
+    applied_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+    history: List[DocumentationProposalRecord] = Field(default_factory=list)
+    last_error: Optional[str] = None
+    stale: bool = False
+    stale_reason: Optional[str] = None
+
+
+class GenerateDocumentationRequest(BaseModel):
+    target_path: Optional[str] = Field(
+        default=DEFAULT_DOC_TARGET_PATH,
+        description="Optional preferred workspace-relative output path (defaults to README.md).",
+    )
+    focus_notes: Optional[str] = Field(
+        default=None,
+        description="Optional user guidance for sections or audience focus.",
+    )
+
+    @field_validator("target_path", mode="before")
+    @classmethod
+    def _validate_target_path(cls, v: Any) -> Optional[str]:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return DEFAULT_DOC_TARGET_PATH
+        return _clean_text_value(v, "target_path", 500, allow_empty=False)
+
+    @field_validator("focus_notes", mode="before")
+    @classmethod
+    def _validate_focus_notes(cls, v: Any) -> Optional[str]:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return _clean_text_value(v, "focus_notes", MAX_ITEM_LEN, allow_empty=False)
+
+
+class UpdateDocumentationDraftRequest(BaseModel):
+    proposal_id: str = Field(..., description="Active pending documentation proposal ID being edited.")
+    target_path: str = Field(..., description="Edited workspace-relative target path.")
+    markdown_content: str = Field(..., description="Complete edited Markdown document content.")
+    title: Optional[str] = None
+    summary: Optional[str] = None
+
+    @field_validator("proposal_id", mode="before")
+    @classmethod
+    def _validate_pid(cls, v: Any) -> str:
+        return _clean_text_value(v, "proposal_id", 64, allow_empty=False)
+
+    @field_validator("target_path", mode="before")
+    @classmethod
+    def _validate_tp(cls, v: Any) -> str:
+        return _clean_text_value(v, "target_path", 500, allow_empty=False)
+
+    @field_validator("markdown_content", mode="before")
+    @classmethod
+    def _validate_mc(cls, v: Any) -> str:
+        if not isinstance(v, str):
+            raise ValueError("Field 'markdown_content' must be a text string.")
+        if "\x00" in v:
+            raise ValueError("Field 'markdown_content' cannot contain null bytes.")
+        if not v.strip():
+            raise ValueError("Field 'markdown_content' cannot be empty.")
+        encoded = v.encode("utf-8")
+        if len(encoded) > MAX_PROPOSAL_FILE_BYTES:
+            max_kb = MAX_PROPOSAL_FILE_BYTES // 1024
+            raise ValueError(f"Edited documentation exceeds maximum size of {max_kb} KB.")
+        return v
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _validate_t(cls, v: Any) -> Optional[str]:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return _clean_text_value(v, "title", MAX_PROJECT_NAME_LEN + 80, allow_empty=False)
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _validate_s(cls, v: Any) -> Optional[str]:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        return _clean_text_value(v, "summary", MAX_IDEA_LEN, allow_empty=False)
+
+
+class CancelDocumentationRequest(BaseModel):
+    proposal_id: Optional[str] = None
+
+
+class ApproveDocumentationRequest(BaseModel):
+    proposal_id: str = Field(..., description="Exact pending documentation proposal ID reviewed by the user.")
+    approved: bool = Field(default=True, description="Explicit confirmation to write the document into workspace.")
+    expected_proposal_hash: Optional[str] = Field(
+        default=None,
+        description="Optional SHA-256 content/path hash matching the exact reviewed draft.",
+    )
+    confirmed_overwrite_paths: List[str] = Field(
+        default_factory=list,
+        description="Existing workspace-relative paths explicitly confirmed by the user for overwrite.",
+    )
+
+    @field_validator("proposal_id", mode="before")
+    @classmethod
+    def _validate_proposal_id(cls, v: Any) -> str:
+        return _clean_text_value(v, "proposal_id", 64, allow_empty=False)
+
+
 class FactoryProject(BaseModel):
-    """Complete persisted Factory project record (Phases 1, 2, 3, 4 & 5)."""
+    """Complete persisted Factory project record (Phases 1, 2, 3, 4, 5 & 6)."""
 
     id: str = Field(..., description="Unique safe project identifier.")
     name: str = Field(..., description="Human-readable project name.")
     idea: str = Field(..., description="User's software idea description.")
     created_at: str = Field(..., description="UTC ISO-8601 creation timestamp.")
     updated_at: str = Field(..., description="UTC ISO-8601 last modified timestamp.")
-    current_stage: Literal["requirements", "design", "coding", "testing", "debugging"] = Field(
-        default="requirements"
-    )
-    next_stage: Literal["design", "coding", "testing", "debugging", "documentation"] = Field(
-        default="design"
-    )
+    current_stage: Literal[
+        "requirements", "design", "coding", "testing", "debugging", "documentation"
+    ] = Field(default="requirements")
+    next_stage: Literal[
+        "design", "coding", "testing", "debugging", "documentation", "completed"
+    ] = Field(default="design")
     next_stage_status: str = Field(default="locked_until_requirements_approved")
     next_stage_note: str = Field(
         default="Approve requirements first to unlock the Design stage."
@@ -1295,6 +1673,10 @@ class FactoryProject(BaseModel):
     debugging_role: str = Field(default="Debugging Agent")
     debugging_state: Optional[DebuggingState] = Field(default=None)
 
+    # Phase 6: Documentation stage state (defaults keep Phase 1-5 records backwards-compatible)
+    documentation_role: str = Field(default="Documentation Agent")
+    documentation_state: Optional[DocumentationState] = Field(default=None)
+
 
 class FactoryProjectSummary(BaseModel):
     """Lightweight project summary for listing saved Factory projects."""
@@ -1323,6 +1705,9 @@ class FactoryProjectSummary(BaseModel):
     last_test_run_status: Optional[str] = None
     debugging_status: str = "unavailable"
     has_pending_repair_proposal: bool = False
+    documentation_status: str = "not_started"
+    has_pending_documentation_proposal: bool = False
+    saved_documentation_path: Optional[str] = None
 
 
 ApplyCodingProposalResponse.model_rebuild()
@@ -1632,6 +2017,48 @@ def _compute_debugging_effective_status(project: FactoryProject) -> str:
     return "ready_to_investigate" if eligible else "unavailable"
 
 
+def _check_documentation_eligibility(project: FactoryProject) -> tuple[bool, str]:
+    """Determine whether Phase 6 Documentation can be generated/saved cleanly."""
+    if not project.requirements_approved or project.requirements_status != "approved" or project.requirements is None:
+        return False, "Requirements must be approved before generating project documentation."
+    if (
+        not project.design_approved
+        or project.design_status != "approved"
+        or project.design_stale
+        or project.design is None
+    ):
+        return False, "Design must be approved and non-stale before generating project documentation."
+    return True, "Approved requirements and design are ready for Documentation."
+
+
+def _compute_documentation_effective_status(project: FactoryProject) -> str:
+    """Compute accurate Phase 6 Documentation status from persisted records and approvals."""
+    doc_state = project.documentation_state
+    if doc_state is None:
+        return "not_started"
+    if doc_state.stale:
+        return "stale"
+
+    pending = doc_state.pending_proposal
+    if pending is not None:
+        if pending.stale or pending.status == "stale":
+            return "stale"
+        if pending.status == "pending_review":
+            return "awaiting_approval"
+        if pending.status == "partial_failure":
+            return "partial_failure"
+        if pending.status == "failed":
+            return "failed"
+        if pending.status == "cancelled":
+            return "cancelled"
+
+    if doc_state.status == "applied" and doc_state.saved_document_path:
+        return "applied"
+    if doc_state.status in ("cancelled", "partial_failure", "failed", "stale"):
+        return doc_state.status
+    return "not_started"
+
+
 def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
     """Build a concise summary model for listing projects without leaking any internal paths."""
     preview = project.idea if len(project.idea) <= 120 else project.idea[:117] + "..."
@@ -1641,6 +2068,7 @@ def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
     applied_tasks = sum(
         1 for st in project.coding_task_states.values() if st.status == "applied"
     )
+    doc_status = _compute_documentation_effective_status(project)
     return FactoryProjectSummary(
         id=project.id,
         name=project.name,
@@ -1679,6 +2107,18 @@ def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
             and project.debugging_state.pending_repair_proposal
             and project.debugging_state.pending_repair_proposal.status == "pending_review"
             and not project.debugging_state.pending_repair_proposal.stale
+        ),
+        documentation_status=doc_status,
+        has_pending_documentation_proposal=bool(
+            project.documentation_state
+            and project.documentation_state.pending_proposal
+            and project.documentation_state.pending_proposal.status == "pending_review"
+            and not project.documentation_state.pending_proposal.stale
+        ),
+        saved_documentation_path=(
+            project.documentation_state.saved_document_path
+            if project.documentation_state and not project.documentation_state.stale
+            else None
         ),
     )
 
@@ -1760,6 +2200,7 @@ def _refresh_live_testing_staleness(
             stale_run=True,
         )
         _mark_debugging_stale_if_present(project, reason)
+        _mark_documentation_stale_if_present(project, reason)
         changed = True
     elif (
         ts.last_run is not None
@@ -1776,6 +2217,7 @@ def _refresh_live_testing_staleness(
             and project.debugging_state.status != "repair_applied"
         ):
             _mark_debugging_stale_if_present(project, reason)
+        _mark_documentation_stale_if_present(project, reason)
         project.updated_at = now
         changed = True
 
@@ -1853,6 +2295,134 @@ def _refresh_live_debugging_staleness(
     return changed
 
 
+def _mark_documentation_stale_if_present(project: FactoryProject, reason: str) -> bool:
+    """Mark pending or previously applied Phase 6 documentation stale when upstream evidence changes."""
+    doc_state = project.documentation_state
+    if doc_state is None:
+        return False
+
+    now = _utc_now_iso()
+    marked = False
+
+    pending = doc_state.pending_proposal
+    if (
+        pending is not None
+        and pending.status not in ("applied", "cancelled")
+        and not pending.stale
+    ):
+        pending.stale = True
+        pending.status = "stale"
+        pending.stale_reason = reason
+        pending.updated_at = now
+        marked = True
+
+    if doc_state.history:
+        latest = doc_state.history[-1]
+        if latest.status == "applied" and not latest.stale:
+            latest.stale = True
+            latest.stale_reason = reason
+            latest.updated_at = now
+            marked = True
+
+    if doc_state.status in ("awaiting_approval", "applied", "partial_failure", "failed"):
+        doc_state.stale = True
+        doc_state.stale_reason = reason
+        doc_state.status = "stale"
+        marked = True
+    elif marked:
+        doc_state.stale = True
+        doc_state.stale_reason = reason
+
+    return marked
+
+
+def _capture_doc_baseline_snapshot(
+    project: FactoryProject,
+    workspace_root: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Capture upstream approval timestamps, workspace digest, and test/debug state IDs."""
+    all_fp, _ = compute_workspace_fingerprints(workspace_root)
+    applied_count = sum(1 for st in project.coding_task_states.values() if st.status == "applied")
+    ts = project.testing_state
+    ds = project.debugging_state
+    return {
+        "req_approved_at": project.approved_at,
+        "design_approved_at": project.design_approved_at,
+        "coding_status": project.coding_status,
+        "coding_applied_count": applied_count,
+        "last_test_run_id": ts.last_run.run_id if ts and ts.last_run else None,
+        "last_test_status": (
+            ("stale" if ts.last_run.stale else ts.last_run.status)
+            if ts and ts.last_run
+            else None
+        ),
+        "last_diagnosis_id": ds.current_diagnosis.diagnosis_id if ds and ds.current_diagnosis else None,
+        "debugging_status": _compute_debugging_effective_status(project),
+        "workspace_fingerprint": all_fp,
+    }
+
+
+def _refresh_live_documentation_staleness(
+    project: FactoryProject,
+    workspace_root: Optional[Path] = None,
+) -> bool:
+    """Detect workspace or upstream project changes affecting Phase 6 documentation."""
+    doc_state = project.documentation_state
+    if doc_state is None:
+        return False
+
+    target_rec: Optional[DocumentationProposalRecord] = None
+    if (
+        doc_state.pending_proposal is not None
+        and doc_state.pending_proposal.status not in ("cancelled",)
+    ):
+        target_rec = doc_state.pending_proposal
+    elif doc_state.status == "applied" and doc_state.history:
+        target_rec = doc_state.history[-1]
+
+    if target_rec is not None and not target_rec.stale:
+        snap = _capture_doc_baseline_snapshot(project, workspace_root=workspace_root)
+        reason: Optional[str] = None
+        if not project.requirements_approved or project.approved_at != target_rec.based_on_requirements_approved_at:
+            reason = "Requirements changed or require re-approval after this documentation was generated."
+        elif (
+            not project.design_approved
+            or project.design_stale
+            or project.design_approved_at != target_rec.based_on_design_approved_at
+        ):
+            reason = "Approved design changed or became stale after this documentation was generated."
+        elif (
+            target_rec.workspace_fingerprint is not None
+            and target_rec.workspace_fingerprint != snap["workspace_fingerprint"]
+        ):
+            reason = "Workspace files changed after this documentation was prepared. Regenerate to reflect current code."
+        elif (
+            target_rec.based_on_last_test_run_id != snap["last_test_run_id"]
+            or target_rec.based_on_last_test_status != snap["last_test_status"]
+        ):
+            reason = "Test run results changed after this documentation was generated. Regenerate to report current results."
+        elif (
+            target_rec.based_on_last_diagnosis_id != snap["last_diagnosis_id"]
+            or target_rec.based_on_debugging_status != snap["debugging_status"]
+        ):
+            reason = "Debugging findings or repairs changed after this documentation was generated."
+        elif (
+            target_rec.based_on_coding_applied_count != snap["coding_applied_count"]
+            or target_rec.based_on_coding_status != snap["coding_status"]
+        ):
+            reason = "Implemented Coding task state changed after this documentation was generated."
+
+        if reason:
+            _mark_documentation_stale_if_present(project, reason)
+            return True
+
+    new_status = _compute_documentation_effective_status(project)
+    if doc_state.status != new_status:
+        doc_state.status = new_status  # type: ignore[assignment]
+        return True
+    return False
+
+
 def list_projects(factory_root: Optional[Path] = None) -> List[FactoryProjectSummary]:
     """List all valid persisted Factory projects ordered by most recently updated."""
     with _STORAGE_LOCK:
@@ -1866,7 +2436,8 @@ def list_projects(factory_root: Optional[Path] = None) -> List[FactoryProjectSum
                 proj = _load_project_from_file(entry)
                 changed_t = _refresh_live_testing_staleness(proj)
                 changed_d = _refresh_live_debugging_staleness(proj)
-                if changed_t or changed_d:
+                changed_doc = _refresh_live_documentation_staleness(proj)
+                if changed_t or changed_d or changed_doc:
                     _write_project_atomic(proj, factory_root)
                 summaries.append(to_project_summary(proj))
             except Exception as exc:
@@ -1893,7 +2464,8 @@ def get_project(
             raise ValueError(f"Stored data for project '{project_id}' is corrupted or invalid.") from exc
         changed_t = _refresh_live_testing_staleness(proj, workspace_root=workspace_root)
         changed_d = _refresh_live_debugging_staleness(proj, workspace_root=workspace_root)
-        if changed_t or changed_d:
+        changed_doc = _refresh_live_documentation_staleness(proj, workspace_root=workspace_root)
+        if changed_t or changed_d or changed_doc:
             _write_project_atomic(proj, factory_root)
         return proj
 
@@ -1941,6 +2513,7 @@ def _mark_testing_stale_if_present(
         ts.status = "stale"
 
     _mark_debugging_stale_if_present(project, reason)
+    _mark_documentation_stale_if_present(project, reason)
 
 
 def _mark_coding_stale_if_present(project: FactoryProject, reason: str) -> None:
@@ -1969,6 +2542,7 @@ def _mark_coding_stale_if_present(project: FactoryProject, reason: str) -> None:
         project.coding_status = "stale"
 
     _mark_testing_stale_if_present(project, reason)
+    _mark_documentation_stale_if_present(project, reason)
 
 
 def _mark_design_stale_if_present(project: FactoryProject, reason: str) -> None:
@@ -2356,12 +2930,11 @@ def check_next_stage_access(
     factory_root: Optional[Path] = None,
 ) -> StageAccessResponse:
     """
-    Enforce the Phase 5 stage gates:
-    - 'design' requires approved requirements (returns StageAccessResponse when unlocked).
-    - 'coding' and 'testing' require approved requirements and a current approved design (HTTP 409 otherwise).
+    Enforce the Phase 6 stage gates across all 6 SDLC stages:
+    - 'design' requires approved requirements.
+    - 'coding', 'testing', and 'documentation' require approved requirements and a current approved design.
     - 'debugging' requires approved requirements, current approved design, and either an eligible
       failed/timed_out non-stale test run OR an active post-repair debugging record.
-    - 'documentation' remains unimplemented in Phase 5 (HTTP 501).
     """
     clean_stage = stage_name.strip().lower()
     allowed_later_stages = {"design", "coding", "testing", "debugging", "documentation"}
@@ -2421,8 +2994,14 @@ def check_next_stage_access(
             message=elig_reason if eligible else "Debugging stage has an active record.",
         )
 
-    raise StageNotImplementedError(
-        f"The '{clean_stage.title()}' stage is planned next and is not implemented in Phase 5."
+    doc_eligible, doc_msg = _check_documentation_eligibility(project)
+    if not doc_eligible:
+        raise DocumentationBlockedError(doc_msg, status_code=409)
+    return StageAccessResponse(
+        status="ok",
+        stage="documentation",
+        allowed=True,
+        message=doc_msg,
     )
 
 
@@ -2925,6 +3504,10 @@ def apply_coding_proposal(
                 stale_plan=True,
                 stale_files=True,
                 stale_run=True,
+            )
+            _mark_documentation_stale_if_present(
+                project,
+                f"Workspace code changed when Coding task '{pending.task_id}' applied file updates.",
             )
 
         if failure_exc is not None:
@@ -4066,6 +4649,10 @@ def save_generated_testing_plan(
             project,
             "A new test plan was generated after earlier debugging results.",
         )
+        _mark_documentation_stale_if_present(
+            project,
+            "A new test plan was generated after earlier documentation.",
+        )
         project.current_stage = "testing"
         project.next_stage = "debugging"
         project.next_stage_status = "blocked_until_failed_test_run"
@@ -4242,6 +4829,12 @@ def apply_test_file_proposal(
         if applied_results and ts.last_run is not None:
             ts.last_run.stale = True
             ts.last_run.stale_reason = "Test files were written/updated in workspace after this run."
+
+        if applied_results:
+            _mark_documentation_stale_if_present(
+                project,
+                "Approved automated test files were written to the workspace after documentation was generated.",
+            )
 
         if failure_exc is not None:
             apply_status = "partial_failure" if applied_results else "failed"
@@ -4575,9 +5168,9 @@ async def run_approved_test_suite(
                 project.debugging_state.status = "ready_to_investigate"
         elif run_status == "passed":
             project.next_stage = "documentation"
-            project.next_stage_status = "not_implemented_in_phase_5"
+            project.next_stage_status = "ready"
             project.next_stage_note = (
-                "Approved tests passed cleanly! Documentation is the next planned stage and is not implemented in Phase 5."
+                "Approved tests passed cleanly! Generate or update Stage 6 Documentation when ready."
             )
             if project.debugging_state is not None:
                 if (
@@ -4604,6 +5197,10 @@ async def run_approved_test_suite(
                 project.debugging_state.status = "unavailable"
 
         project.updated_at = finished_at
+        _mark_documentation_stale_if_present(
+            project,
+            f"Test suite run '{run_record.run_id}' ({run_status}) completed after documentation was generated.",
+        )
         _write_project_atomic(project, factory_root)
         return project
 
@@ -5091,11 +5688,15 @@ def save_generated_debugging_diagnosis(
         )
         project.current_stage = "debugging"
         project.next_stage = "documentation"
-        project.next_stage_status = "not_implemented_in_phase_5"
+        project.next_stage_status = "ready"
         project.next_stage_note = (
             "Repair proposal awaiting review. Inspect all changes before approving."
             if pending_repair is not None
-            else "Diagnosis saved cleanly. Documentation stage is planned next and not implemented in Phase 5."
+            else "Diagnosis saved cleanly. You can review Stage 6 Documentation whenever ready."
+        )
+        _mark_documentation_stale_if_present(
+            project,
+            f"A new debugging diagnosis ('{diag_id}') was recorded after documentation was generated.",
         )
         project.updated_at = now
         _write_project_atomic(project, factory_root)
@@ -5134,6 +5735,10 @@ def cancel_repair_proposal(
         pending.status = "cancelled"
         pending.updated_at = now
         ds.status = "repair_cancelled"
+        _mark_documentation_stale_if_present(
+            project,
+            "A pending debugging repair proposal was cancelled after documentation was generated.",
+        )
         project.current_stage = "debugging"
         project.next_stage_note = "Repair proposal cancelled cleanly. No workspace files were modified."
         project.updated_at = now
@@ -5218,6 +5823,7 @@ def apply_repair_proposal(
         ):
             reason = "Requirements or design changed after this repair proposal was generated."
             _mark_debugging_stale_if_present(project, reason)
+            _mark_documentation_stale_if_present(project, reason)
             _write_project_atomic(project, factory_root)
             raise DebuggingBlockedError(reason, status_code=409)
 
@@ -5225,6 +5831,7 @@ def apply_repair_proposal(
         if pending.workspace_fingerprint is not None and pending.workspace_fingerprint != current_all_fp:
             reason = "Workspace files changed after this repair proposal was created. Re-run tests and re-investigate."
             _mark_debugging_stale_if_present(project, reason)
+            _mark_documentation_stale_if_present(project, reason)
             _write_project_atomic(project, factory_root)
             raise DebuggingBlockedError(reason, status_code=409)
 
@@ -5260,6 +5867,12 @@ def apply_repair_proposal(
             ts.stale = False
             ts.stale_reason = None
             ts.status = _derive_testing_state_status(ts)  # type: ignore[assignment]
+
+        if applied_results:
+            _mark_documentation_stale_if_present(
+                project,
+                "Approved debugging repair changed workspace files after documentation was generated.",
+            )
 
         if failure_exc is not None:
             apply_status = "partial_failure" if applied_results else "failed"
@@ -5312,7 +5925,7 @@ def apply_repair_proposal(
 
         project.current_stage = "debugging"
         project.next_stage = "documentation"
-        project.next_stage_status = "not_implemented_in_phase_5"
+        project.next_stage_status = "ready"
         project.next_stage_note = (
             "Repair applied safely. Old test results are marked stale — go to Stage 4 to review and approve a fresh test run."
         )
@@ -5483,4 +6096,872 @@ async def generate_debugging_diagnosis_draft(
         prompt=prompt,
         response_schema=DebuggingDiagnosisDraft,
         parser_fn=parse_and_validate_debugging_output,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: Documentation Agent Specialist Role & End-to-End Save Workflow
+# ---------------------------------------------------------------------------
+
+_DOC_MANIFEST_FILENAMES = {
+    "requirements.txt",
+    "pyproject.toml",
+    "setup.py",
+    "setup.cfg",
+    "pipfile",
+    "package.json",
+    "tsconfig.json",
+    "makefile",
+    "procfile",
+    "dockerfile",
+    "readme.md",
+    "env.example",
+    "app/main.py",
+    "main.py",
+    "app.py",
+}
+
+
+def gather_documentation_context(
+    project: FactoryProject,
+    workspace_root: Optional[Path] = None,
+) -> tuple[List[str], Dict[str, str]]:
+    """
+    Safely discover and read manifests, entrypoints, implemented files, and test files
+    via app.workspace without accessing hidden, excluded, sensitive, or escaping paths.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    all_files = list_workspace_files(workspace_root=ws_root)
+    if not all_files:
+        return [], {}
+
+    coding_files: set[str] = set()
+    for state in project.coding_task_states.values():
+        coding_files.update(state.files_changed)
+
+    repair_files: set[str] = set()
+    if project.debugging_state is not None:
+        for res in project.debugging_state.applied_repair_files:
+            repair_files.add(res.path)
+
+    test_files: set[str] = set()
+    if project.testing_state is not None:
+        for res in project.testing_state.applied_test_files:
+            test_files.add(res.path)
+
+    doc_saved = (
+        project.documentation_state.saved_document_path
+        if project.documentation_state
+        else None
+    )
+
+    def _score_doc_path(rel_path: str) -> tuple[int, str]:
+        lower = rel_path.replace("\\", "/").lower()
+        base = lower.rsplit("/", 1)[-1]
+        score = 0
+        if lower in _DOC_MANIFEST_FILENAMES or base in _DOC_MANIFEST_FILENAMES:
+            score += 12
+        if rel_path in repair_files:
+            score += 9
+        if rel_path in coding_files:
+            score += 8
+        if doc_saved and rel_path == doc_saved:
+            score += 5
+        if rel_path in test_files or _is_test_file_path(rel_path):
+            score += 4
+        if lower.endswith((".py", ".js", ".ts", ".html", ".json", ".toml", ".yaml", ".yml", ".md")):
+            score += 2
+        return (-score, rel_path)
+
+    ranked = sorted(all_files, key=_score_doc_path)
+    read_contents: Dict[str, str] = {}
+    cumulative_bytes = 0
+
+    for rel_path in ranked:
+        if len(read_contents) >= MAX_DOC_CONTEXT_FILES:
+            break
+        try:
+            clean_rel, text_content, file_size = read_workspace_file(
+                rel_path,
+                workspace_root=ws_root,
+            )
+        except Exception as exc:
+            logger.debug(f"Skipping unreadable workspace file '{rel_path}' during documentation: {exc}")
+            continue
+
+        if cumulative_bytes + file_size > MAX_DOC_CONTEXT_BYTES:
+            if not read_contents:
+                snippet = text_content.encode("utf-8")[:MAX_DOC_CONTEXT_BYTES].decode(
+                    "utf-8", errors="ignore"
+                )
+                read_contents[clean_rel] = _scrub_secrets_and_machine_paths(
+                    snippet + "\n... [truncated for context budget]",
+                    workspace_root=ws_root,
+                )
+            break
+
+        read_contents[clean_rel] = _scrub_secrets_and_machine_paths(
+            text_content,
+            workspace_root=ws_root,
+        )
+        cumulative_bytes += file_size
+
+    return all_files, read_contents
+
+
+def prepare_documentation_context(
+    project_id: str,
+    preferred_target_path: Optional[str] = DEFAULT_DOC_TARGET_PATH,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> tuple[FactoryProject, str, List[str], Dict[str, str], Dict[str, Any]]:
+    """
+    Verify current approved requirements & design, validate target path via app.workspace,
+    and read relevant workspace files read-only for the Documentation Agent.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    project = get_project(project_id, factory_root=factory_root, workspace_root=ws_root)
+
+    eligible, reason = _check_documentation_eligibility(project)
+    if not eligible:
+        raise DocumentationBlockedError(reason, status_code=409)
+
+    clean_target = validate_coding_file_path(
+        preferred_target_path or DEFAULT_DOC_TARGET_PATH,
+        workspace_root=ws_root,
+    )
+    all_files, context_files = gather_documentation_context(project, workspace_root=ws_root)
+    snapshot = _capture_doc_baseline_snapshot(project, workspace_root=ws_root)
+    return project, clean_target, all_files, context_files, snapshot
+
+
+def validate_documentation_draft_completeness(
+    draft: DocumentationDraft,
+    workspace_root: Optional[Path] = None,
+) -> DocumentationDraft:
+    """Validate structured Documentation output, path safety, and secret/path scrubbing."""
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    try:
+        clean_target = validate_coding_file_path(draft.target_path, workspace_root=ws_root)
+    except Exception as exc:
+        raise FactoryOutputError(
+            f"Documentation Agent returned unsafe target path '{draft.target_path}': {exc}"
+        ) from exc
+    draft.target_path = clean_target
+
+    validated_verified: List[str] = []
+    for raw_p in draft.setup_verified_from_files:
+        try:
+            cp = validate_coding_file_path(raw_p, workspace_root=ws_root)
+            if cp not in validated_verified:
+                validated_verified.append(cp)
+        except Exception as exc:
+            raise FactoryOutputError(
+                f"Documentation Agent referenced invalid workspace file path '{raw_p}': {exc}"
+            ) from exc
+    draft.setup_verified_from_files = validated_verified
+
+    for label, text_val in (
+        ("title", draft.title),
+        ("summary", draft.summary),
+        ("markdown_content", draft.markdown_content),
+        ("unconfirmed_commands_notes", "\n".join(draft.unconfirmed_commands_notes)),
+    ):
+        issue = _find_secret_or_machine_path_issue(text_val, workspace_root=ws_root)
+        if issue:
+            raise FactoryOutputError(f"Unsafe content in Documentation '{label}': {issue}")
+
+    return draft
+
+
+def save_generated_documentation_draft(
+    project_id: str,
+    draft: DocumentationDraft,
+    context_files_read: List[str],
+    preferred_target_path: Optional[str] = None,
+    expected_requirements_approved_at: Optional[str] = None,
+    expected_design_approved_at: Optional[str] = None,
+    expected_workspace_fingerprint: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> FactoryProject:
+    """
+    Save validated Documentation draft inside project JSON as pending_review
+    WITHOUT modifying any workspace files.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    validated = validate_documentation_draft_completeness(draft, workspace_root=ws_root)
+
+    if preferred_target_path and preferred_target_path.strip():
+        validated.target_path = validate_coding_file_path(
+            preferred_target_path, workspace_root=ws_root
+        )
+
+    snap = None
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(
+                f"Factory project '{validate_project_id(project_id)}' was not found."
+            )
+        project = _load_project_from_file(target)
+
+        _refresh_live_testing_staleness(project, workspace_root=ws_root)
+        _refresh_live_debugging_staleness(project, workspace_root=ws_root)
+
+        eligible, elig_reason = _check_documentation_eligibility(project)
+        if not eligible:
+            raise DocumentationBlockedError(elig_reason, status_code=409)
+
+        if (
+            expected_requirements_approved_at != project.approved_at
+            or expected_design_approved_at != project.design_approved_at
+        ):
+            raise DocumentationBlockedError(
+                "Requirements or design changed while Documentation was being generated.",
+                status_code=409,
+            )
+
+        snap = _capture_doc_baseline_snapshot(project, workspace_root=ws_root)
+        if (
+            expected_workspace_fingerprint is not None
+            and snap["workspace_fingerprint"] != expected_workspace_fingerprint
+        ):
+            raise DocumentationBlockedError(
+                "Workspace files changed while Documentation was being generated. Regenerate to reflect current files.",
+                status_code=409,
+            )
+
+        resolved_target = validate_and_resolve_path(
+            validated.target_path,
+            workspace_root=ws_root,
+            for_write=True,
+        )
+        change_type: Literal["create", "update"] = (
+            "update" if resolved_target.exists() else "create"
+        )
+        prop_change = ProposedFileChange(
+            path=validated.target_path,
+            change_type=change_type,
+            content=validated.markdown_content,
+            reason=validated.summary,
+        )
+        now = _utc_now_iso()
+        pending_record = DocumentationProposalRecord(
+            proposal_id=f"doc_{uuid.uuid4().hex[:12]}",
+            proposal_hash=_compute_proposal_hash("DOCS", [prop_change]),
+            target_path=validated.target_path,
+            change_type=change_type,
+            title=validated.title,
+            summary=validated.summary,
+            markdown_content=validated.markdown_content,
+            setup_verified_from_files=validated.setup_verified_from_files,
+            unconfirmed_commands_notes=validated.unconfirmed_commands_notes,
+            referenced_requirements=validated.referenced_requirements,
+            referenced_task_ids=validated.referenced_task_ids,
+            referenced_test_run_id=validated.referenced_test_run_id,
+            referenced_debugging_diagnosis_id=validated.referenced_debugging_diagnosis_id,
+            context_files_read=list(context_files_read),
+            created_at=now,
+            updated_at=now,
+            based_on_requirements_approved_at=snap["req_approved_at"],
+            based_on_design_approved_at=snap["design_approved_at"],
+            based_on_coding_status=snap["coding_status"],
+            based_on_coding_applied_count=snap["coding_applied_count"],
+            based_on_last_test_run_id=snap["last_test_run_id"],
+            based_on_last_test_status=snap["last_test_status"],
+            based_on_last_diagnosis_id=snap["last_diagnosis_id"],
+            based_on_debugging_status=snap["debugging_status"],
+            workspace_fingerprint=snap["workspace_fingerprint"],
+            status="pending_review",
+            stale=False,
+            stale_reason=None,
+        )
+
+        existing = project.documentation_state or DocumentationState()
+        project.documentation_state = DocumentationState(
+            role="Documentation Agent",
+            status="awaiting_approval",
+            pending_proposal=pending_record,
+            saved_document_path=existing.saved_document_path,
+            saved_at=existing.saved_at,
+            applied_files=existing.applied_files,
+            failed_files=[],
+            skipped_files=[],
+            history=existing.history,
+            last_error=None,
+            stale=False,
+            stale_reason=None,
+        )
+        project.current_stage = "documentation"
+        project.next_stage = "documentation"
+        project.next_stage_status = "awaiting_review"
+        project.next_stage_note = (
+            f"Documentation draft for '{validated.target_path}' ready. Review or edit, then approve saving to workspace."
+        )
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def update_documentation_draft(
+    project_id: str,
+    proposal_id: str,
+    target_path: str,
+    markdown_content: str,
+    title: Optional[str] = None,
+    summary: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> FactoryProject:
+    """
+    Update the pending documentation draft's target path or markdown content for review
+    WITHOUT writing anything to workspace files.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    clean_pid = _clean_text_value(proposal_id, "proposal_id", 64, allow_empty=False)
+    clean_target = validate_coding_file_path(target_path, workspace_root=ws_root)
+
+    for label, text_val in (("target_path", clean_target), ("markdown_content", markdown_content)):
+        issue = _find_secret_or_machine_path_issue(text_val, workspace_root=ws_root)
+        if issue:
+            raise ValueError(f"Invalid documentation {label}: {issue}")
+    if title is not None:
+        issue = _find_secret_or_machine_path_issue(title, workspace_root=ws_root)
+        if issue:
+            raise ValueError(f"Invalid documentation title: {issue}")
+    if summary is not None:
+        issue = _find_secret_or_machine_path_issue(summary, workspace_root=ws_root)
+        if issue:
+            raise ValueError(f"Invalid documentation summary: {issue}")
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(
+                f"Factory project '{validate_project_id(project_id)}' was not found."
+            )
+        project = _load_project_from_file(target)
+
+        _refresh_live_testing_staleness(project, workspace_root=ws_root)
+        _refresh_live_debugging_staleness(project, workspace_root=ws_root)
+        _refresh_live_documentation_staleness(project, workspace_root=ws_root)
+
+        eligible, reason = _check_documentation_eligibility(project)
+        if not eligible:
+            raise DocumentationBlockedError(reason, status_code=409)
+
+        doc_state = project.documentation_state
+        if doc_state is None or doc_state.pending_proposal is None:
+            raise ValueError("There is no pending documentation draft to edit.")
+        pending = doc_state.pending_proposal
+        if pending.proposal_id != clean_pid:
+            raise DocumentationBlockedError(
+                "Proposal ID does not match the active pending documentation draft.",
+                status_code=409,
+            )
+        if doc_state.stale or pending.stale or pending.status == "stale":
+            raw_reason = (
+                pending.stale_reason
+                or doc_state.stale_reason
+                or "Upstream artifacts or workspace files changed."
+            )
+            msg = raw_reason if "stale" in raw_reason.lower() else f"Documentation draft is stale: {raw_reason} Regenerate first."
+            raise DocumentationBlockedError(msg, status_code=409)
+        if pending.status in ("applied", "cancelled"):
+            raise DocumentationBlockedError(
+                f"Cannot edit a documentation proposal that has already been {pending.status}.",
+                status_code=409,
+            )
+
+        resolved_target = validate_and_resolve_path(
+            clean_target,
+            workspace_root=ws_root,
+            for_write=True,
+        )
+        change_type: Literal["create", "update"] = (
+            "update" if resolved_target.exists() else "create"
+        )
+        new_title = title.strip() if title else pending.title
+        new_summary = summary.strip() if summary else pending.summary
+        prop_change = ProposedFileChange(
+            path=clean_target,
+            change_type=change_type,
+            content=markdown_content,
+            reason=new_summary,
+        )
+
+        now = _utc_now_iso()
+        pending.target_path = clean_target
+        pending.change_type = change_type
+        pending.title = new_title
+        pending.summary = new_summary
+        pending.markdown_content = markdown_content
+        pending.proposal_hash = _compute_proposal_hash("DOCS", [prop_change])
+        pending.updated_at = now
+        pending.status = "pending_review"
+        pending.stale = False
+        pending.stale_reason = None
+
+        doc_state.status = "awaiting_approval"
+        doc_state.last_error = None
+        project.current_stage = "documentation"
+        project.next_stage = "documentation"
+        project.next_stage_note = (
+            f"Documentation draft edited for '{clean_target}'. Approve saving when ready."
+        )
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def cancel_documentation_proposal(
+    project_id: str,
+    proposal_id: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+) -> FactoryProject:
+    """Cancel the pending documentation proposal without touching any workspace files."""
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(
+                f"Factory project '{validate_project_id(project_id)}' was not found."
+            )
+        project = _load_project_from_file(target)
+
+        doc_state = project.documentation_state
+        if doc_state is None or doc_state.pending_proposal is None:
+            raise ValueError("There is no pending documentation proposal to cancel.")
+
+        pending = doc_state.pending_proposal
+        if proposal_id is not None and proposal_id.strip() and pending.proposal_id != proposal_id.strip():
+            raise DocumentationBlockedError(
+                "Proposal ID does not match the active pending documentation proposal.",
+                status_code=409,
+            )
+        if pending.status == "applied":
+            raise DocumentationBlockedError(
+                "Cannot cancel a documentation proposal that has already been applied.",
+                status_code=409,
+            )
+
+        now = _utc_now_iso()
+        cancelled = pending.model_copy(deep=True)
+        cancelled.status = "cancelled"
+        cancelled.updated_at = now
+        doc_state.history = (doc_state.history + [cancelled])[-MAX_DOC_HISTORY_ITEMS:]
+        doc_state.pending_proposal = None
+        doc_state.status = "cancelled"
+        doc_state.stale = False
+        doc_state.stale_reason = None
+        doc_state.last_error = None
+
+        project.current_stage = "documentation"
+        project.next_stage = "documentation"
+        project.next_stage_status = "cancelled"
+        project.next_stage_note = "Documentation save cancelled cleanly. No workspace files were modified."
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def apply_documentation_proposal(
+    project_id: str,
+    proposal_id: str,
+    approved: bool = True,
+    expected_proposal_hash: Optional[str] = None,
+    confirmed_overwrite_paths: Optional[List[str]] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> ApplyCodingProposalResponse:
+    """
+    Explicitly approve and write the exact reviewed documentation draft into the workspace
+    using app.workspace boundary checks, exclusion filters, size limits, and overwrite confirmation.
+    Never automatically commits or pushes anything.
+    """
+    if not approved:
+        raise ValueError(
+            "Explicit approval (approved=true) is required before saving documentation to workspace."
+        )
+
+    clean_pid = _clean_text_value(proposal_id, "proposal_id", 64, allow_empty=False)
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    confirmed_overwrite_set: set[str] = set()
+    for raw_confirm in (confirmed_overwrite_paths or []):
+        confirmed_overwrite_set.add(validate_coding_file_path(raw_confirm, workspace_root=ws_root))
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(
+                f"Factory project '{validate_project_id(project_id)}' was not found."
+            )
+        project = _load_project_from_file(target)
+
+        _refresh_live_testing_staleness(project, workspace_root=ws_root)
+        _refresh_live_debugging_staleness(project, workspace_root=ws_root)
+        _refresh_live_documentation_staleness(project, workspace_root=ws_root)
+
+        eligible, elig_reason = _check_documentation_eligibility(project)
+        if not eligible:
+            raise DocumentationBlockedError(elig_reason, status_code=409)
+
+        doc_state = project.documentation_state
+        if doc_state is None or doc_state.pending_proposal is None:
+            raise ValueError("There is no pending documentation draft to save.")
+
+        pending = doc_state.pending_proposal
+        if pending.proposal_id != clean_pid:
+            raise DocumentationBlockedError(
+                "Proposal ID does not match the active pending documentation draft.",
+                status_code=409,
+            )
+
+        if doc_state.stale or pending.stale or pending.status == "stale":
+            raw_reason = (
+                pending.stale_reason
+                or doc_state.stale_reason
+                or "Upstream artifacts or workspace files changed."
+            )
+            msg = raw_reason if "stale" in raw_reason.lower() else f"Documentation draft is stale: {raw_reason} Regenerate before saving."
+            raise DocumentationBlockedError(msg, status_code=409)
+
+        if pending.status in ("applied", "cancelled"):
+            raise DocumentationBlockedError(
+                f"This documentation proposal has already been {pending.status}.",
+                status_code=409,
+            )
+
+        if (
+            expected_proposal_hash is not None
+            and expected_proposal_hash.strip()
+            and pending.proposal_hash != expected_proposal_hash.strip()
+        ):
+            raise DocumentationBlockedError(
+                "Documentation content changed after your last review. Refresh and review the latest draft before approving.",
+                status_code=409,
+            )
+
+        clean_target = validate_coding_file_path(pending.target_path, workspace_root=ws_root)
+        secret_issue = _find_secret_or_machine_path_issue(
+            f"{pending.title}\n{pending.summary}\n{pending.markdown_content}",
+            workspace_root=ws_root,
+        )
+        if secret_issue:
+            raise ValueError(secret_issue)
+
+        resolved_target = validate_and_resolve_path(clean_target, workspace_root=ws_root, for_write=True)
+        write_change_type: Literal["create", "update"] = (
+            "update" if resolved_target.exists() else "create"
+        )
+        file_item = ProposedFileChange(
+            path=clean_target,
+            change_type=write_change_type,
+            content=pending.markdown_content,
+            reason=pending.summary,
+        )
+
+        # Track whether Testing/Debugging were clean BEFORE saving a Markdown document so saving
+        # README.md doesn't falsely mark verified code tests stale.
+        ts = project.testing_state
+        ts_was_clean = bool(ts is not None and not ts.stale and (ts.last_run is None or not ts.last_run.stale))
+        plan_was_clean = bool(ts is not None and ts.current_plan is not None and not ts.current_plan.stale)
+        ds_pending_repair = (
+            project.debugging_state.pending_repair_proposal
+            if project.debugging_state is not None
+            else None
+        )
+        repair_was_clean = bool(
+            ds_pending_repair is not None
+            and ds_pending_repair.status == "pending_review"
+            and not ds_pending_repair.stale
+        )
+
+        applied_results, failed_results, skipped_paths, failure_exc = _execute_workspace_file_writes(
+            files=[file_item],
+            confirmed_overwrite_set=confirmed_overwrite_set,
+            ws_root=ws_root,
+            project=project,
+        )
+
+        now = _utc_now_iso()
+        if failure_exc is not None:
+            apply_status = "partial_failure" if applied_results else "failed"
+            pending.status = apply_status
+            pending.updated_at = now
+            pending.applied_files = applied_results
+            pending.failed_files = failed_results
+            pending.skipped_files = skipped_paths
+
+            doc_state.status = apply_status  # type: ignore[assignment]
+            doc_state.applied_files = applied_results
+            doc_state.failed_files = failed_results
+            doc_state.skipped_files = skipped_paths
+            doc_state.last_error = str(failure_exc)
+            project.updated_at = now
+            _write_project_atomic(project, factory_root)
+
+            summary_msg = (
+                f"Failed to save documentation '{failed_results[0].path}': {failed_results[0].error}"
+                if failed_results
+                else str(failure_exc)
+            )
+            raise CodingApplyError(
+                message=summary_msg,
+                status_code=_map_workspace_write_error_status(failure_exc),
+                apply_status=apply_status,
+                applied_files=applied_results,
+                failed_files=failed_results,
+                skipped_files=skipped_paths,
+                project=project,
+            )
+
+        post_all_fp, post_code_fp = compute_workspace_fingerprints(ws_root)
+        if clean_target.lower().endswith(".md"):
+            if ts is not None:
+                if plan_was_clean and ts.current_plan is not None:
+                    ts.current_plan.code_fingerprint = post_code_fp
+                if ts_was_clean and ts.last_run is not None:
+                    ts.last_run.workspace_fingerprint = post_all_fp
+            if repair_was_clean and ds_pending_repair is not None:
+                ds_pending_repair.workspace_fingerprint = post_all_fp
+        else:
+            _mark_testing_stale_if_present(
+                project,
+                f"Non-markdown file '{clean_target}' was written by Documentation stage.",
+                stale_plan=True,
+                stale_files=True,
+                stale_run=True,
+            )
+
+        pending.target_path = clean_target
+        pending.workspace_fingerprint = post_all_fp
+        pending.status = "applied"
+        pending.applied_at = now
+        pending.updated_at = now
+        pending.applied_files = applied_results
+        pending.failed_files = []
+        pending.skipped_files = []
+
+        doc_state.history = (doc_state.history + [pending.model_copy(deep=True)])[
+            -MAX_DOC_HISTORY_ITEMS:
+        ]
+        doc_state.pending_proposal = None
+        doc_state.saved_document_path = clean_target
+        doc_state.saved_at = now
+        doc_state.applied_files = applied_results
+        doc_state.failed_files = []
+        doc_state.skipped_files = []
+        doc_state.last_error = None
+        doc_state.stale = False
+        doc_state.stale_reason = None
+        doc_state.status = "applied"
+
+        project.current_stage = "documentation"
+        project.next_stage = "completed"
+        project.next_stage_status = "completed"
+        project.next_stage_note = (
+            f"Documentation saved cleanly to '{clean_target}'. End-to-end Software Factory workflow complete."
+        )
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+
+        return ApplyCodingProposalResponse(
+            status="applied",
+            detail=f"Saved approved documentation to '{clean_target}'.",
+            proposal_id=clean_pid,
+            task_id="DOCS",
+            applied_files=applied_results,
+            failed_files=[],
+            skipped_files=[],
+            project=project,
+        )
+
+
+DOCUMENTATION_AGENT_SYSTEM_INSTRUCTION = (
+    "You are PyCraft's Documentation Agent role, a specialist software documentation role operating "
+    "on the configured Gemini model.\n"
+    "Your task is to create clear, accurate, end-to-end project documentation grounded strictly in "
+    "the project's approved requirements, approved design, implemented tasks, safely read workspace files, "
+    "saved test results, and saved debugging outcomes.\n\n"
+    "Strict Rules:\n"
+    "1. NEVER invent features, architecture components, dependencies, setup commands, URLs, or test results.\n"
+    "2. Base setup and run instructions ONLY on files actually inspected in the workspace (such as requirements.txt, "
+    "package.json, pyproject.toml, Makefile, or main modules). If a command or step cannot be confirmed from the files, "
+    "state that explicitly in `unconfirmed_commands_notes` and mark it as unconfirmed inside the Markdown.\n"
+    "3. Report tests accurately from the saved Test Run record:\n"
+    "   - Claim tests passed ONLY when a current saved test run recorded `status == 'passed'`.\n"
+    "   - If tests failed, timed out, were not_run, are stale, or were never executed, report that honestly.\n"
+    "4. Cover all 7 required Markdown sections clearly:\n"
+    "   - Project Overview & Purpose\n"
+    "   - Main Features (from approved requirements and implemented work)\n"
+    "   - Architecture & Component Responsibilities (from approved design)\n"
+    "   - Setup & Run Instructions (grounded in inspected manifests/files)\n"
+    "   - How to Use Implemented Features\n"
+    "   - Tests & Results (truthful status from saved test runs and debugging outcomes)\n"
+    "   - Possible Future Improvements (explicitly labeled as suggestions)\n"
+    "5. NEVER include API key values, tokens, passwords, credentials, or machine-specific absolute paths "
+    "(no C:\\Users\\..., /Users/..., /home/... paths). Use generic placeholders like `YOUR_GEMINI_API_KEY` and workspace-relative paths.\n"
+    "6. Return ONLY valid JSON matching the DocumentationDraft schema."
+)
+
+
+def parse_and_validate_documentation_output(response: Any) -> DocumentationDraft:
+    """Parse and strictly validate Gemini's Documentation Agent structured output."""
+    return _parse_structured_output(
+        response=response,
+        model_cls=DocumentationDraft,
+        completeness_fn=validate_documentation_draft_completeness,
+        role_label="Documentation Agent",
+    )
+
+
+def _format_documentation_prompt(
+    project: FactoryProject,
+    preferred_target_path: str,
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+    focus_notes: Optional[str] = None,
+    workspace_root: Optional[Path] = None,
+) -> str:
+    """Assemble sanitized project evidence across Stages 1-5 for Documentation Agent."""
+    reqs = project.requirements
+    design = project.design
+    assert reqs is not None and design is not None
+
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    def scrub(val: str) -> str:
+        return _scrub_secrets_and_machine_paths(val, workspace_root=ws_root)
+
+    def fmt_list(items: List[str]) -> str:
+        return "\n".join(f"- {scrub(item)}" for item in items) if items else "- (None)"
+
+    tasks_lines: List[str] = []
+    for task in design.implementation_tasks:
+        t_state = project.coding_task_states.get(task.id)
+        t_status = t_state.status if t_state else "not_started"
+        changed = ", ".join(t_state.files_changed) if t_state and t_state.files_changed else "None"
+        tasks_lines.append(
+            f"- {task.id}: {scrub(task.description)} | Coding status: {t_status} | Files: {changed}"
+        )
+
+    ts = project.testing_state
+    if ts is None:
+        testing_section = "No test plan or test runs have been recorded yet."
+    else:
+        plan_info = "No test plan generated yet."
+        if ts.current_plan is not None:
+            plan_info = (
+                f"Plan {ts.current_plan.plan_id} (approved={ts.current_plan.approved}, stale={ts.current_plan.stale}): "
+                f"{scrub(ts.current_plan.test_objective)} ({len(ts.current_plan.test_cases)} cases)"
+            )
+        run_info = "No test run executed yet."
+        if ts.last_run is not None:
+            lr = ts.last_run
+            excerpt = scrub((lr.stdout or "") + "\n" + (lr.stderr or ""))[:1500].strip()
+            run_info = (
+                f"Run ID: {lr.run_id} | Status: {lr.status} | Stale: {lr.stale} | Exit Code: {lr.exit_code} | "
+                f"Command: {scrub(lr.command_display)} | Working Dir: {lr.working_dir}\n"
+                f"Detail: {scrub(lr.detail)}\n"
+                f"Sanitized Output Excerpt:\n{excerpt or '(empty)'}"
+            )
+        applied_tests = (
+            ", ".join(r.path for r in ts.applied_test_files) if ts.applied_test_files else "None saved"
+        )
+        testing_section = f"{plan_info}\nSaved Test Files: {applied_tests}\nLatest Test Run:\n{run_info}"
+
+    ds = project.debugging_state
+    if ds is None or ds.current_diagnosis is None:
+        debugging_section = "No debugging diagnosis recorded."
+    else:
+        diag = ds.current_diagnosis
+        repair_note = "No repair applied."
+        if ds.status == "repair_applied" and ds.applied_repair_files:
+            repair_note = "Repair applied to: " + ", ".join(r.path for r in ds.applied_repair_files)
+        elif ds.pending_repair_proposal is not None:
+            repair_note = (
+                f"Pending repair proposal {ds.pending_repair_proposal.proposal_id} "
+                f"(status={ds.pending_repair_proposal.status})"
+            )
+        debugging_section = (
+            f"Diagnosis {diag.diagnosis_id} (run={diag.run_id}, stale={diag.stale}): "
+            f"{scrub(diag.problem_summary)}\n"
+            f"Recommended Fix: {scrub(diag.recommended_repair)}\n"
+            f"Repair Outcome: {repair_note}"
+        )
+
+    workspace_listing = (
+        "\n".join(f"- {p}" for p in all_workspace_files[:80])
+        if all_workspace_files
+        else "- (Workspace has no files yet)"
+    )
+
+    if context_files:
+        context_block = "\n\n".join(
+            f"--- BEGIN WORKSPACE FILE: {path} ---\n{content}\n--- END WORKSPACE FILE: {path} ---"
+            for path, content in context_files.items()
+        )
+    else:
+        context_block = "(No workspace files were available to read.)"
+
+    focus_block = f"\nUser Documentation Focus Notes: {scrub(focus_notes)}\n" if focus_notes else ""
+
+    return (
+        f"Project Name: {scrub(project.name)}\n"
+        f"Preferred Target File Path: {preferred_target_path}\n"
+        f"Project Idea: {scrub(project.idea)}\n"
+        f"{focus_block}\n"
+        "=== STAGE 1: APPROVED REQUIREMENTS ===\n"
+        f"Problem Statement: {scrub(reqs.problem_statement)}\n"
+        f"Intended Users:\n{fmt_list(reqs.intended_users)}\n"
+        f"Functional Requirements:\n{fmt_list(reqs.functional_requirements)}\n"
+        f"Non-Functional Requirements:\n{fmt_list(reqs.non_functional_requirements)}\n"
+        f"Assumptions:\n{fmt_list(reqs.assumptions)}\n\n"
+        "=== STAGE 2: APPROVED ARCHITECTURE & DESIGN ===\n"
+        f"Summary: {scrub(design.design_summary)}\n"
+        f"Data Flow:\n{fmt_list(design.data_flow)}\n"
+        "Components:\n"
+        + "\n".join(f"- {scrub(c.name)}: {scrub(c.responsibility)}" for c in design.components)
+        + "\n\n"
+        "=== STAGE 3: IMPLEMENTATION TASKS & CODING STATUS ===\n"
+        + ("\n".join(tasks_lines) if tasks_lines else "- (No design tasks)")
+        + "\n\n"
+        "=== STAGE 4: TESTING PLANS & SAVED TEST RUNS ===\n"
+        f"{testing_section}\n\n"
+        "=== STAGE 5: DEBUGGING OUTCOMES ===\n"
+        f"{debugging_section}\n\n"
+        "=== WORKSPACE FILE INVENTORY ===\n"
+        f"{workspace_listing}\n\n"
+        "=== SAFELY READ WORKSPACE FILES ===\n"
+        f"{context_block}\n\n"
+        "Produce accurate project documentation following all 7 required sections. Only mark tests passed if Stage 4 explicitly shows status 'passed' and not stale."
+    )
+
+
+async def generate_documentation_draft(
+    project: FactoryProject,
+    preferred_target_path: str,
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+    focus_notes: Optional[str] = None,
+    workspace_root: Optional[Path] = None,
+) -> DocumentationDraft:
+    """Invoke the Documentation Agent specialist role on approved project artifacts and workspace files."""
+    prompt = _format_documentation_prompt(
+        project=project,
+        preferred_target_path=preferred_target_path,
+        all_workspace_files=all_workspace_files,
+        context_files=context_files,
+        focus_notes=focus_notes,
+        workspace_root=workspace_root,
+    )
+    return await _invoke_structured_gemini_role(
+        role_label="Documentation Agent",
+        system_instruction=DOCUMENTATION_AGENT_SYSTEM_INSTRUCTION,
+        prompt=prompt,
+        response_schema=DocumentationDraft,
+        parser_fn=parse_and_validate_documentation_output,
     )

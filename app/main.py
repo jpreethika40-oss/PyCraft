@@ -3,7 +3,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import AsyncGenerator
+from typing import Any, AsyncGenerator
 from dotenv import load_dotenv
 from fastapi import Body, FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -30,11 +30,13 @@ from app.factory import (
     ApplyCodingProposalResponse,
     ApproveAndApplyProposalRequest,
     ApproveDesignRequest,
+    ApproveDocumentationRequest,
     ApproveRepairProposalRequest,
     ApproveRequirementsRequest,
     ApproveTestFilesRequest,
     ApproveTestPlanRequest,
     CancelCodingProposalRequest,
+    CancelDocumentationRequest,
     CancelRepairProposalRequest,
     CancelTestFilesRequest,
     CodingApplyError,
@@ -42,12 +44,14 @@ from app.factory import (
     DebuggingBlockedError,
     DesignDraft,
     DesignStaleError,
+    DocumentationBlockedError,
     FactoryConfigError,
     FactoryOutputError,
     FactoryProject,
     FactoryProjectSummary,
     FactoryUpstreamError,
     GenerateCodingProposalRequest,
+    GenerateDocumentationRequest,
     GenerateRequirementsRequest,
     GenerateTestPlanRequest,
     InvestigateFailureRequest,
@@ -62,13 +66,16 @@ from app.factory import (
     TestExecutionBlockedError,
     TestPresetsResponse,
     TestingStaleError,
+    UpdateDocumentationDraftRequest,
     apply_coding_proposal,
+    apply_documentation_proposal,
     apply_repair_proposal,
     apply_test_file_proposal,
     approve_project_design,
     approve_project_requirements,
     approve_testing_plan,
     cancel_coding_proposal,
+    cancel_documentation_proposal,
     cancel_repair_proposal,
     cancel_test_file_proposal,
     check_next_stage_access,
@@ -77,19 +84,23 @@ from app.factory import (
     generate_coding_proposal_draft,
     generate_debugging_diagnosis_draft,
     generate_design_draft,
+    generate_documentation_draft,
     generate_requirements_draft,
     generate_testing_plan_draft,
     get_project,
     list_projects,
     prepare_coding_task_context,
     prepare_debugging_context,
+    prepare_documentation_context,
     prepare_testing_task_context,
     run_approved_test_suite,
     save_generated_coding_proposal,
     save_generated_debugging_diagnosis,
     save_generated_design,
+    save_generated_documentation_draft,
     save_generated_requirements,
     save_generated_testing_plan,
+    update_documentation_draft,
     update_project_design,
     update_project_details,
     update_project_requirements,
@@ -695,12 +706,12 @@ async def chat_endpoint(request: Request, payload: ChatRequest):
 
 
 # ---------------------------------------------------------------------------
-# Factory Endpoints: Requirements (1), Design (2), Coding (3), Testing (4) & Debugging (5)
+# Factory Endpoints: Requirements (1), Design (2), Coding (3), Testing (4), Debugging (5) & Documentation (6)
 # ---------------------------------------------------------------------------
 
 def _handle_factory_storage_error(exc: Exception, project_id: str = "") -> HTTPException:
     """Map Factory domain exceptions to safe HTTP status codes without leaking paths or secrets."""
-    if isinstance(exc, (TestExecutionBlockedError, DebuggingBlockedError)):
+    if isinstance(exc, (TestExecutionBlockedError, DebuggingBlockedError, DocumentationBlockedError)):
         return HTTPException(status_code=exc.status_code, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
@@ -741,6 +752,37 @@ def _handle_factory_ai_error(exc: Exception, role_name: str, project_id: str) ->
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail=f"An unexpected error occurred during {role_name.lower()} generation.",
     )
+
+
+def _execute_proposal_apply_endpoint(project_id: str, apply_fn: Any):
+    """Shared handler mapping overwrite confirmation and partial/failed workspace writes consistently."""
+    try:
+        return apply_fn()
+    except OverwriteConfirmationRequiredError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": str(exc),
+                "conflict_type": "overwrite_confirmation_required",
+                "existing_files": exc.existing_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except CodingApplyError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": str(exc),
+                "status": exc.apply_status,
+                "conflict_type": "apply_failed",
+                "applied_files": [item.model_dump() for item in exc.applied_files],
+                "failed_files": [item.model_dump() for item in exc.failed_files],
+                "skipped_files": exc.skipped_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
 
 
 @app.get(
@@ -1032,38 +1074,15 @@ async def apply_factory_coding_endpoint(
     Explicitly approve and apply the pending coding proposal via safe workspace tools.
     Respects existing-file overwrite confirmation rules and reports partial failures accurately.
     """
-    try:
-        return apply_coding_proposal(
+    return _execute_proposal_apply_endpoint(
+        project_id,
+        lambda: apply_coding_proposal(
             project_id=project_id,
             proposal_id=payload.proposal_id,
             approved=payload.approved,
             confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
-        )
-    except OverwriteConfirmationRequiredError as exc:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "detail": str(exc),
-                "conflict_type": "overwrite_confirmation_required",
-                "existing_files": exc.existing_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
-        )
-    except CodingApplyError as exc:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "detail": str(exc),
-                "status": exc.apply_status,
-                "conflict_type": "apply_failed",
-                "applied_files": [item.model_dump() for item in exc.applied_files],
-                "failed_files": [item.model_dump() for item in exc.failed_files],
-                "skipped_files": exc.skipped_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
-        )
-    except Exception as exc:
-        raise _handle_factory_storage_error(exc, project_id)
+        ),
+    )
 
 
 @app.get(
@@ -1193,38 +1212,15 @@ async def apply_factory_testing_files_endpoint(
     Explicitly approve and apply the pending proposed test files via safe workspace tools.
     Respects existing-file overwrite confirmation rules and never auto-executes tests.
     """
-    try:
-        return apply_test_file_proposal(
+    return _execute_proposal_apply_endpoint(
+        project_id,
+        lambda: apply_test_file_proposal(
             project_id=project_id,
             proposal_id=payload.proposal_id,
             approved=payload.approved,
             confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
-        )
-    except OverwriteConfirmationRequiredError as exc:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "detail": str(exc),
-                "conflict_type": "overwrite_confirmation_required",
-                "existing_files": exc.existing_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
-        )
-    except CodingApplyError as exc:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "detail": str(exc),
-                "status": exc.apply_status,
-                "conflict_type": "apply_failed",
-                "applied_files": [item.model_dump() for item in exc.applied_files],
-                "failed_files": [item.model_dump() for item in exc.failed_files],
-                "skipped_files": exc.skipped_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
-        )
-    except Exception as exc:
-        raise _handle_factory_storage_error(exc, project_id)
+        ),
+    )
 
 
 @app.post(
@@ -1353,38 +1349,145 @@ async def apply_factory_debugging_repair_endpoint(
     Explicitly approve and apply pending repair files via safe workspace checks, respecting
     overwrite confirmation rules, marking previous test results stale, and never auto-running tests.
     """
-    try:
-        return apply_repair_proposal(
+    return _execute_proposal_apply_endpoint(
+        project_id,
+        lambda: apply_repair_proposal(
             project_id=project_id,
             proposal_id=payload.proposal_id,
             approved=payload.approved,
             confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
-        )
-    except OverwriteConfirmationRequiredError as exc:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "detail": str(exc),
-                "conflict_type": "overwrite_confirmation_required",
-                "existing_files": exc.existing_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
-        )
-    except CodingApplyError as exc:
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "detail": str(exc),
-                "status": exc.apply_status,
-                "conflict_type": "apply_failed",
-                "applied_files": [item.model_dump() for item in exc.applied_files],
-                "failed_files": [item.model_dump() for item in exc.failed_files],
-                "skipped_files": exc.skipped_files,
-                "project": exc.project.model_dump() if exc.project else None,
-            },
+        ),
+    )
+
+
+@app.post(
+    "/factory/projects/{project_id}/documentation/generate",
+    response_model=FactoryProject,
+    summary="Generate structured project documentation draft from current artifacts and workspace files",
+    tags=["factory"],
+)
+async def generate_factory_documentation_endpoint(
+    project_id: str,
+    payload: GenerateDocumentationRequest | None = Body(default=None),
+):
+    """
+    Use PyCraft's Documentation Agent specialist role (running on the configured Gemini model)
+    to prepare a reviewable documentation draft saved inside project JSON without writing to workspace.
+    """
+    preferred_path = payload.target_path if payload and payload.target_path else "README.md"
+    focus_notes = payload.focus_notes if payload else None
+    try:
+        (
+            project,
+            clean_target,
+            all_workspace_files,
+            context_files,
+            snapshot,
+        ) = prepare_documentation_context(
+            project_id=project_id,
+            preferred_target_path=preferred_path,
         )
     except Exception as exc:
         raise _handle_factory_storage_error(exc, project_id)
+
+    try:
+        draft = await generate_documentation_draft(
+            project=project,
+            preferred_target_path=clean_target,
+            all_workspace_files=all_workspace_files,
+            context_files=context_files,
+            focus_notes=focus_notes,
+        )
+    except Exception as exc:
+        raise _handle_factory_ai_error(exc, "Documentation Agent", project_id)
+
+    try:
+        return save_generated_documentation_draft(
+            project_id=project_id,
+            draft=draft,
+            context_files_read=list(context_files.keys()),
+            preferred_target_path=clean_target,
+            expected_requirements_approved_at=project.approved_at,
+            expected_design_approved_at=project.design_approved_at,
+            expected_workspace_fingerprint=snapshot.get("workspace_fingerprint"),
+        )
+    except Exception as exc:
+        if isinstance(exc, FactoryOutputError):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            )
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.put(
+    "/factory/projects/{project_id}/documentation/draft",
+    response_model=FactoryProject,
+    summary="Edit pending documentation target path or Markdown content before approval",
+    tags=["factory"],
+)
+async def update_factory_documentation_draft_endpoint(
+    project_id: str,
+    payload: UpdateDocumentationDraftRequest,
+):
+    """Update the pending documentation draft in project metadata without writing workspace files."""
+    try:
+        return update_documentation_draft(
+            project_id=project_id,
+            proposal_id=payload.proposal_id,
+            target_path=payload.target_path,
+            markdown_content=payload.markdown_content,
+            title=payload.title,
+            summary=payload.summary,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/documentation/cancel",
+    response_model=FactoryProject,
+    summary="Cancel pending documentation save proposal without changing workspace files",
+    tags=["factory"],
+)
+async def cancel_factory_documentation_endpoint(
+    project_id: str,
+    payload: CancelDocumentationRequest | None = Body(default=None),
+):
+    """Cancel the current pending documentation draft without altering workspace files."""
+    try:
+        return cancel_documentation_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id if payload else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/documentation/apply",
+    response_model=ApplyCodingProposalResponse,
+    summary="Explicitly approve and write the exact reviewed documentation file to workspace",
+    tags=["factory"],
+)
+async def apply_factory_documentation_endpoint(
+    project_id: str,
+    payload: ApproveDocumentationRequest,
+):
+    """
+    Explicitly approve and write the exact reviewed documentation proposal to the workspace via
+    safe workspace validation and overwrite confirmation rules.
+    """
+    return _execute_proposal_apply_endpoint(
+        project_id,
+        lambda: apply_documentation_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id,
+            approved=payload.approved,
+            expected_proposal_hash=payload.expected_proposal_hash,
+            confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
+        ),
+    )
 
 
 @app.post(
@@ -1395,12 +1498,11 @@ async def apply_factory_debugging_repair_endpoint(
 )
 async def advance_factory_stage_endpoint(project_id: str, stage_name: str):
     """
-    Enforce the Factory stage gates:
+    Enforce the end-to-end 6-stage Factory gates:
     - 'design' requires approved requirements (returns HTTP 409 otherwise, 200 when ready).
-    - 'coding' and 'testing' require approved requirements and approved non-stale design (200 when ready).
+    - 'coding', 'testing', and 'documentation' require approved requirements and approved non-stale design.
     - 'debugging' requires approved requirements, current design, and an eligible failed/timed_out
       non-stale test run (409 otherwise).
-    - Later stage ('documentation') returns HTTP 501 in Phase 5.
     """
     try:
         return check_next_stage_access(project_id=project_id, stage_name=stage_name)

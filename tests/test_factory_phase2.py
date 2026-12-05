@@ -583,7 +583,8 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertEqual(res_debugging_gate.status_code, 409)
 
         res_documentation_gate = self.client.post(f"/factory/projects/{proj_id}/stages/documentation")
-        self.assertEqual(res_documentation_gate.status_code, 501)
+        self.assertEqual(res_documentation_gate.status_code, 200)
+        self.assertTrue(res_documentation_gate.json()["allowed"])
 
         # Workspace stays untouched
         self.assertEqual(list(Path(self.workspace_dir).iterdir()), [])
@@ -720,7 +721,7 @@ class TestFactoryPhase2DesignAgent(unittest.TestCase):
         self.assertIn("/design/generate", js)
         self.assertIn("/design/approve", js)
         self.assertIn("designViewMermaid.textContent = mermaidSource", js)
-        self.assertIn("Not implemented in Phase 5", js)
+        self.assertIn("Open Documentation Stage", js)
 
 
 if __name__ == "__main__":

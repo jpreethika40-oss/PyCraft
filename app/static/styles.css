@@ -1976,8 +1976,23 @@ body {
   min-width: 150px;
 }
 
-.stage-step-card.stage-complete {
+.stage-step-card.stage-complete,
+.stage-step-card.stage-completed {
   border-color: var(--accent-color);
+}
+
+.stage-step-card.stage-stale {
+  border-color: var(--danger-color);
+}
+
+.stage-step-card.stage-awaiting-review {
+  border-color: #d29922;
+}
+
+.stage-step-pill {
+  font-size: 0.68rem;
+  padding: 2px 7px;
+  flex-shrink: 0;
 }
 
 .stage-action-btn {
@@ -2599,6 +2614,80 @@ body {
   background-color: rgba(46, 160, 67, 0.18);
   color: #3fb950;
   border-color: #2ea043;
+}
+
+/* ==========================================================================
+   Documentation Agent (Stage 6) Styles
+   ========================================================================== */
+
+.doc-toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-path-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.doc-target-input {
+  width: 170px;
+  min-width: 120px;
+  padding: 6px 9px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.doc-target-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.84rem;
+}
+
+.doc-preview-pre {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 440px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  font-size: 0.83rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.doc-markdown-editor {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.doc-report-actions {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stage-status-pill.status-awaiting-approval {
+  background-color: rgba(210, 153, 34, 0.18);
+  color: #d29922;
+  border-color: #d29922;
+}
+
+[data-theme="light"] .stage-status-pill.status-awaiting-approval {
+  color: #9a6700;
 }
 
 /* ==========================================================================

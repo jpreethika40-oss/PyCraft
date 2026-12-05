@@ -68,20 +68,28 @@ document.addEventListener("DOMContentLoaded", () => {
   const factoryReqStatusBadge = document.getElementById("factory-req-status-badge");
   const factoryCurrentStageCard = document.getElementById("factory-current-stage-card");
   const factoryCurrentStageDesc = document.getElementById("factory-current-stage-desc");
+  const factoryStagePillRequirements = document.getElementById("factory-stage-pill-requirements");
+  const factoryAdvanceRequirementsBtn = document.getElementById("factory-advance-requirements-btn");
+  const factoryRequirementsCard = document.getElementById("factory-requirements-card");
   const factoryNextStageCard = document.getElementById("factory-next-stage-card");
   const factoryNextStageNote = document.getElementById("factory-next-stage-note");
+  const factoryStagePillDesign = document.getElementById("factory-stage-pill-design");
   const factoryAdvanceDesignBtn = document.getElementById("factory-advance-design-btn");
   const factoryCodingStageCard = document.getElementById("factory-coding-stage-card");
   const factoryCodingStageNote = document.getElementById("factory-coding-stage-note");
+  const factoryStagePillCoding = document.getElementById("factory-stage-pill-coding");
   const factoryAdvanceCodingBtn = document.getElementById("factory-advance-coding-btn");
   const factoryTestingStageCard = document.getElementById("factory-testing-stage-card");
   const factoryTestingStageNote = document.getElementById("factory-testing-stage-note");
+  const factoryStagePillTesting = document.getElementById("factory-stage-pill-testing");
   const factoryAdvanceTestingBtn = document.getElementById("factory-advance-testing-btn");
   const factoryDebuggingStageCard = document.getElementById("factory-debugging-stage-card");
   const factoryDebuggingStageNote = document.getElementById("factory-debugging-stage-note");
+  const factoryStagePillDebugging = document.getElementById("factory-stage-pill-debugging");
   const factoryAdvanceDebuggingBtn = document.getElementById("factory-advance-debugging-btn");
   const factoryDocumentationStageCard = document.getElementById("factory-documentation-stage-card");
   const factoryDocumentationStageNote = document.getElementById("factory-documentation-stage-note");
+  const factoryStagePillDocumentation = document.getElementById("factory-stage-pill-documentation");
   const factoryAdvanceDocumentationBtn = document.getElementById("factory-advance-documentation-btn");
   const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
   const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
@@ -276,6 +284,51 @@ document.addEventListener("DOMContentLoaded", () => {
   const debuggingProposalNotesBlock = document.getElementById("debugging-proposal-notes-block");
   const debuggingProposalNotes = document.getElementById("debugging-proposal-notes");
 
+  const factoryDocumentationCard = document.getElementById("factory-documentation-card");
+  const factoryDocStatusBadge = document.getElementById("factory-doc-status-badge");
+  const factoryDocMeta = document.getElementById("factory-doc-meta");
+  const docTargetPathInput = document.getElementById("doc-target-path-input");
+  const factoryGenerateDocBtn = document.getElementById("factory-generate-doc-btn");
+  const factoryDocStaleBanner = document.getElementById("factory-doc-stale-banner");
+  const factoryDocStaleText = document.getElementById("factory-doc-stale-text");
+  const factoryDocLocked = document.getElementById("factory-doc-locked");
+  const factoryDocLockedText = document.getElementById("factory-doc-locked-text");
+  const factoryDocUnlocked = document.getElementById("factory-doc-unlocked");
+  const factoryDocApplyReport = document.getElementById("factory-doc-apply-report");
+  const docReportTitle = document.getElementById("doc-report-title");
+  const docReportBadge = document.getElementById("doc-report-badge");
+  const docReportMessage = document.getElementById("doc-report-message");
+  const docReportLists = document.getElementById("doc-report-lists");
+  const docOpenInWorkspaceBtn = document.getElementById("doc-open-in-workspace-btn");
+  const factoryDocEmpty = document.getElementById("factory-doc-empty");
+  const factoryDocProposalPanel = document.getElementById("factory-doc-proposal-panel");
+  const docProposalHeading = document.getElementById("doc-proposal-heading");
+  const docProposalStatusBadge = document.getElementById("doc-proposal-status-badge");
+  const docProposalMeta = document.getElementById("doc-proposal-meta");
+  const factoryEditDocBtn = document.getElementById("factory-edit-doc-btn");
+  const factoryCancelDocBtn = document.getElementById("factory-cancel-doc-btn");
+  const factoryApplyDocBtn = document.getElementById("factory-apply-doc-btn");
+  const docProposalTargetPath = document.getElementById("doc-proposal-target-path");
+  const docProposalOpBadge = document.getElementById("doc-proposal-op-badge");
+  const docContextBlock = document.getElementById("doc-context-block");
+  const docContextFiles = document.getElementById("doc-context-files");
+  const docVerifiedSetupBlock = document.getElementById("doc-verified-setup-block");
+  const docVerifiedSetupFiles = document.getElementById("doc-verified-setup-files");
+  const docUnconfirmedNotesBlock = document.getElementById("doc-unconfirmed-notes-block");
+  const docUnconfirmedNotes = document.getElementById("doc-unconfirmed-notes");
+  const docTraceBlock = document.getElementById("doc-trace-block");
+  const docTraceLinks = document.getElementById("doc-trace-links");
+  const docProposalViewBody = document.getElementById("doc-proposal-view-body");
+  const docProposalSummary = document.getElementById("doc-proposal-summary");
+  const docProposalContentPreview = document.getElementById("doc-proposal-content-preview");
+  const factoryDocEditForm = document.getElementById("factory-doc-edit-form");
+  const docEditTargetPath = document.getElementById("doc-edit-target-path");
+  const docEditTitle = document.getElementById("doc-edit-title");
+  const docEditSummary = document.getElementById("doc-edit-summary");
+  const docEditMarkdown = document.getElementById("doc-edit-markdown");
+  const factoryCancelDocEditBtn = document.getElementById("factory-cancel-doc-edit-btn");
+  const factorySaveDocEditBtn = document.getElementById("factory-save-doc-edit-btn");
+
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
   const emptyState = document.getElementById("empty-state");
@@ -351,6 +404,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let selectedCodingTaskId = null;
   let selectedTestingTaskId = null;
   let selectedDebuggingFocusCases = new Set();
+  let docTargetPathSyncedProjectId = null;
   let testingPresetsState = null;
   let testingPresetsProjectId = null;
   let testingPresetsWorkingDir = ".";
@@ -1821,6 +1875,46 @@ document.addEventListener("DOMContentLoaded", () => {
       factoryDebuggingRetestBtn.disabled = busy || !testingUnlocked;
     }
 
+    const docUnlocked = Boolean(
+      activeFactoryProject &&
+      activeFactoryProject.requirements_approved &&
+      activeFactoryProject.design_approved &&
+      !activeFactoryProject.design_stale &&
+      activeFactoryProject.design
+    );
+    const docState = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+    const pendingDoc = docState ? docState.pending_proposal : null;
+    const docIsStale = Boolean(
+      (docState && docState.stale) || (pendingDoc && (pendingDoc.stale || pendingDoc.status === "stale"))
+    );
+    if (factoryAdvanceRequirementsBtn) {
+      factoryAdvanceRequirementsBtn.disabled = busy || !activeFactoryProject;
+    }
+    if (factoryAdvanceDocumentationBtn) {
+      factoryAdvanceDocumentationBtn.disabled = busy || !docUnlocked;
+    }
+    if (factoryGenerateDocBtn) {
+      factoryGenerateDocBtn.disabled = busy || !docUnlocked;
+    }
+    if (docTargetPathInput) {
+      docTargetPathInput.disabled = busy || !docUnlocked;
+    }
+    if (factoryEditDocBtn) {
+      factoryEditDocBtn.disabled =
+        busy || !docUnlocked || !pendingDoc || docIsStale || pendingDoc.status === "applied" || pendingDoc.status === "cancelled";
+    }
+    if (factoryCancelDocBtn) {
+      factoryCancelDocBtn.disabled =
+        busy || !pendingDoc || pendingDoc.status === "applied" || pendingDoc.status === "cancelled";
+    }
+    if (factoryApplyDocBtn) {
+      factoryApplyDocBtn.disabled =
+        busy || !docUnlocked || !pendingDoc || docIsStale || pendingDoc.status !== "pending_review";
+    }
+    if (factorySaveDocEditBtn) {
+      factorySaveDocEditBtn.disabled = busy || !docUnlocked;
+    }
+
     if (typeof updateRunTestsButtonState === "function") {
       updateRunTestsButtonState();
     }
@@ -1858,7 +1952,25 @@ document.addEventListener("DOMContentLoaded", () => {
     if (statusVal === "repair_cancelled") return "Cancelled";
     if (statusVal === "repair_applied") return "Re-test Needed";
     if (statusVal === "unavailable") return "Unavailable";
+    if (statusVal === "awaiting_approval") return "Doc Review";
+    if (statusVal === "not_started") return "Not Started";
     return "New";
+  }
+
+  function formatDocumentationStatusLabel(statusVal) {
+    if (statusVal === "blocked") return "Blocked — Approve Upstream Stages";
+    if (statusVal === "awaiting_approval") return "Draft — Approval Required";
+    if (statusVal === "stale") return "Stale — Regenerate Needed";
+    if (statusVal === "cancelled") return "Cancelled — Not Saved";
+    if (statusVal === "applied") return "Saved to Workspace ✓";
+    if (statusVal === "partial_failure" || statusVal === "failed") return "Save Failed";
+    return "Not Started";
+  }
+
+  function setStagePill(el, classKey, text) {
+    if (!el) return;
+    el.className = `stage-status-pill status-${classKey} stage-step-pill`;
+    el.textContent = text;
   }
 
   function formatDebuggingStatusLabel(statusVal) {
@@ -1940,21 +2052,26 @@ document.addEventListener("DOMContentLoaded", () => {
       nameSpan.textContent = proj.name;
 
       const statusSpan = document.createElement("span");
+      const hasDocState = proj.documentation_status && proj.documentation_status !== "not_started";
       const hasDebuggingState = proj.debugging_status && proj.debugging_status !== "unavailable";
       const hasTestingState = proj.testing_status && proj.testing_status !== "plan_needed";
       const hasCodingState = proj.coding_status && proj.coding_status !== "not_started";
       const hasDesignState = proj.design_status && proj.design_status !== "not_generated";
-      const badgeStatus = hasDebuggingState
-        ? proj.debugging_status
-        : hasTestingState
-          ? proj.testing_status
-          : hasCodingState
-            ? proj.coding_status
-            : hasDesignState
-              ? proj.design_status
-              : proj.requirements_status || "not_generated";
+      const badgeStatus = hasDocState
+        ? proj.documentation_status
+        : hasDebuggingState
+          ? proj.debugging_status
+          : hasTestingState
+            ? proj.testing_status
+            : hasCodingState
+              ? proj.coding_status
+              : hasDesignState
+                ? proj.design_status
+                : proj.requirements_status || "not_generated";
       statusSpan.className = `stage-status-pill status-${badgeStatus.replace(/_/g, "-")}`;
-      if (hasDebuggingState) {
+      if (hasDocState) {
+        statusSpan.textContent = `Docs: ${formatShortStatusLabel(proj.documentation_status)}`;
+      } else if (hasDebuggingState) {
         statusSpan.textContent = `Debug: ${formatShortStatusLabel(proj.debugging_status)}`;
       } else if (hasTestingState) {
         statusSpan.textContent = `Testing: ${formatShortStatusLabel(proj.testing_status)}`;
@@ -2047,24 +2164,66 @@ document.addEventListener("DOMContentLoaded", () => {
     if (factoryCurrentStageCard) {
       factoryCurrentStageCard.className = p.requirements_approved
         ? "stage-step-card stage-complete"
-        : "stage-step-card stage-active";
+        : p.requirements
+          ? "stage-step-card stage-awaiting-review"
+          : "stage-step-card stage-active";
+    }
+    setStagePill(
+      factoryStagePillRequirements,
+      p.requirements_approved ? "approved" : p.requirements ? "draft" : "not-generated",
+      p.requirements_approved ? "Complete" : p.requirements ? "Awaiting Review" : "Not Started"
+    );
+    if (factoryAdvanceRequirementsBtn) {
+      factoryAdvanceRequirementsBtn.disabled = isFactoryBusy;
+      factoryAdvanceRequirementsBtn.textContent = p.requirements_approved
+        ? "View Approved Requirements"
+        : p.requirements
+          ? "Review Requirements Draft"
+          : "Generate Requirements";
     }
 
     if (factoryCurrentStageDesc) {
       factoryCurrentStageDesc.textContent = p.requirements_approved
         ? `Role: ${p.analyst_role || "Requirements Analyst"} • Requirements Approved`
-        : `Role: ${p.analyst_role || "Requirements Analyst"} • Active Stage`;
+        : p.requirements
+          ? `Role: ${p.analyst_role || "Requirements Analyst"} • Draft Needs Approval`
+          : `Role: ${p.analyst_role || "Requirements Analyst"} • Ready to Generate`;
     }
 
     if (factoryNextStageCard) {
       if (!p.requirements_approved) {
         factoryNextStageCard.className = "stage-step-card stage-locked";
-      } else if (p.design_approved && !p.design_stale) {
+      } else if (p.design_stale) {
+        factoryNextStageCard.className = "stage-step-card stage-stale";
+      } else if (p.design_approved) {
         factoryNextStageCard.className = "stage-step-card stage-complete";
+      } else if (p.design) {
+        factoryNextStageCard.className = "stage-step-card stage-awaiting-review";
       } else {
         factoryNextStageCard.className = "stage-step-card stage-active";
       }
     }
+    setStagePill(
+      factoryStagePillDesign,
+      !p.requirements_approved
+        ? "not-generated"
+        : p.design_stale
+          ? "stale"
+          : p.design_approved
+            ? "approved"
+            : p.design
+              ? "draft"
+              : "not-generated",
+      !p.requirements_approved
+        ? "Blocked"
+        : p.design_stale
+          ? "Stale"
+          : p.design_approved
+            ? "Complete"
+            : p.design
+              ? "Awaiting Review"
+              : "Not Started"
+    );
 
     if (factoryNextStageNote) {
       if (!p.requirements_approved) {
@@ -2098,15 +2257,46 @@ document.addEventListener("DOMContentLoaded", () => {
       p.requirements_approved && p.design_approved && !p.design_stale && p.design
     );
 
+    const totalCodingTasks =
+      p.design && Array.isArray(p.design.implementation_tasks) ? p.design.implementation_tasks.length : 0;
+    const appliedCodingTasks = Object.values(p.coding_task_states || {}).filter(
+      (st) => st && st.status === "applied"
+    ).length;
+
     if (factoryCodingStageCard) {
       if (!codingUnlocked) {
         factoryCodingStageCard.className = "stage-step-card stage-locked";
+      } else if (p.coding_status === "stale") {
+        factoryCodingStageCard.className = "stage-step-card stage-stale";
+      } else if (p.pending_coding_proposal && p.pending_coding_proposal.status === "pending_review") {
+        factoryCodingStageCard.className = "stage-step-card stage-awaiting-review";
       } else if (p.coding_status === "applied") {
         factoryCodingStageCard.className = "stage-step-card stage-complete";
       } else {
         factoryCodingStageCard.className = "stage-step-card stage-active";
       }
     }
+    setStagePill(
+      factoryStagePillCoding,
+      !codingUnlocked
+        ? "not-generated"
+        : p.coding_status === "stale"
+          ? "stale"
+          : p.pending_coding_proposal && p.pending_coding_proposal.status === "pending_review"
+            ? "draft"
+            : (p.coding_status || "not-started").replace(/_/g, "-"),
+      !codingUnlocked
+        ? "Blocked"
+        : p.coding_status === "stale"
+          ? "Stale"
+          : p.pending_coding_proposal && p.pending_coding_proposal.status === "pending_review"
+            ? "Awaiting Review"
+            : p.coding_status === "applied"
+              ? "Complete"
+              : p.coding_status === "partial_failure" || p.coding_status === "failed"
+                ? "Failed"
+                : "Not Started"
+    );
 
     if (factoryCodingStageNote) {
       if (!codingUnlocked) {
@@ -2118,7 +2308,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else if (p.coding_status === "partial_failure" || p.coding_status === "failed") {
         factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Task Incomplete (Check Errors)`;
       } else if (p.coding_status === "applied") {
-        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Changes Applied`;
+        factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • ${appliedCodingTasks}/${totalCodingTasks} task(s) applied`;
       } else {
         factoryCodingStageNote.textContent = `Role: ${p.coding_role || "Coding Agent"} • Ready (Select Task)`;
       }
@@ -2140,20 +2330,60 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const testingState = p.testing_state || {};
     const testingStatus = testingState.status || "plan_needed";
+    const testingAwaitingReview = Boolean(
+      (testingState.current_plan && !testingState.current_plan.approved && !testingState.current_plan.stale) ||
+      (testingState.pending_test_file_proposal && testingState.pending_test_file_proposal.status === "pending_review")
+    );
     if (factoryTestingStageCard) {
       if (!codingUnlocked) {
         factoryTestingStageCard.className = "stage-step-card stage-locked";
+      } else if (testingStatus === "stale") {
+        factoryTestingStageCard.className = "stage-step-card stage-stale";
       } else if (testingStatus === "passed") {
-        factoryTestingStageCard.className = "stage-step-card stage-completed";
+        factoryTestingStageCard.className = "stage-step-card stage-complete";
+      } else if (testingAwaitingReview) {
+        factoryTestingStageCard.className = "stage-step-card stage-awaiting-review";
       } else {
         factoryTestingStageCard.className = "stage-step-card stage-active";
       }
     }
+    setStagePill(
+      factoryStagePillTesting,
+      !codingUnlocked
+        ? "not-generated"
+        : testingStatus === "stale"
+          ? "stale"
+          : testingStatus === "passed"
+            ? "approved"
+            : testingAwaitingReview
+              ? "draft"
+              : testingStatus.replace(/_/g, "-"),
+      !codingUnlocked
+        ? "Blocked"
+        : testingStatus === "stale"
+          ? "Stale"
+          : testingStatus === "passed"
+            ? "Complete ✓"
+            : testingAwaitingReview
+              ? "Awaiting Review"
+              : testingStatus === "ready_to_run"
+                ? "Ready to Run"
+                : testingStatus === "failed"
+                  ? "Failed"
+                  : testingStatus === "timed_out"
+                    ? "Timed Out"
+                    : testingStatus === "not_run"
+                      ? "Not Run"
+                      : "Not Started"
+    );
 
     if (factoryTestingStageNote) {
       if (!codingUnlocked) {
         factoryTestingStageNote.textContent =
           "Requires approved requirements and approved non-stale design before testing.";
+      } else if (testingStatus === "stale") {
+        factoryTestingStageNote.textContent =
+          "Testing artifacts are stale because upstream specs or code changed.";
       } else if (testingStatus === "passed") {
         factoryTestingStageNote.textContent =
           "Approved tests passed for the current project state.";
@@ -2208,12 +2438,39 @@ document.addEventListener("DOMContentLoaded", () => {
     if (factoryDebuggingStageCard) {
       if (!canOpenDebugStage) {
         factoryDebuggingStageCard.className = "stage-step-card stage-locked";
+      } else if (debugStatus === "stale") {
+        factoryDebuggingStageCard.className = "stage-step-card stage-stale";
+      } else if (debugStatus === "repair_awaiting_approval") {
+        factoryDebuggingStageCard.className = "stage-step-card stage-awaiting-review";
       } else if (debugStatus === "repair_applied") {
-        factoryDebuggingStageCard.className = "stage-step-card stage-completed";
+        factoryDebuggingStageCard.className = "stage-step-card stage-complete";
       } else {
         factoryDebuggingStageCard.className = "stage-step-card stage-active";
       }
     }
+    setStagePill(
+      factoryStagePillDebugging,
+      !canOpenDebugStage
+        ? (testingStatus === "passed" ? "approved" : "not-generated")
+        : debugStatus === "stale"
+          ? "stale"
+          : debugStatus === "repair_awaiting_approval"
+            ? "draft"
+            : debugStatus.replace(/_/g, "-"),
+      !canOpenDebugStage
+        ? (testingStatus === "passed" ? "Not Needed" : "Unavailable")
+        : debugStatus === "repair_awaiting_approval"
+          ? "Awaiting Review"
+          : debugStatus === "repair_applied"
+            ? "Re-test Needed"
+            : debugStatus === "diagnosis_ready"
+              ? "Diagnosed"
+              : debugStatus === "repair_cancelled"
+                ? "Cancelled"
+                : debugStatus === "stale"
+                  ? "Stale"
+                  : "Ready"
+    );
 
     if (factoryDebuggingStageNote) {
       if (debugStatus === "repair_awaiting_approval") {
@@ -2250,21 +2507,95 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    const docElig = getDocumentationEligibility(p);
+    const docState = p.documentation_state || {};
+    const pendingDoc = docState.pending_proposal || null;
+    const docStale = Boolean(
+      docState.stale || (pendingDoc && (pendingDoc.stale || pendingDoc.status === "stale"))
+    );
+    const docStatus = !docElig.eligible
+      ? "blocked"
+      : docStale
+        ? "stale"
+        : pendingDoc && pendingDoc.status === "pending_review"
+          ? "awaiting_approval"
+          : docState.status || "not_started";
+
     if (factoryDocumentationStageCard) {
-      factoryDocumentationStageCard.className = "stage-step-card stage-locked";
+      if (!docElig.eligible) {
+        factoryDocumentationStageCard.className = "stage-step-card stage-locked";
+      } else if (docStatus === "stale") {
+        factoryDocumentationStageCard.className = "stage-step-card stage-stale";
+      } else if (docStatus === "awaiting_approval") {
+        factoryDocumentationStageCard.className = "stage-step-card stage-awaiting-review";
+      } else if (docStatus === "applied" && docState.saved_document_path) {
+        factoryDocumentationStageCard.className = "stage-step-card stage-complete";
+      } else {
+        factoryDocumentationStageCard.className = "stage-step-card stage-active";
+      }
     }
+    setStagePill(
+      factoryStagePillDocumentation,
+      docStatus === "blocked"
+        ? "not-generated"
+        : docStatus === "stale"
+          ? "stale"
+          : docStatus === "applied"
+            ? "approved"
+            : docStatus === "awaiting_approval"
+              ? "draft"
+              : docStatus.replace(/_/g, "-"),
+      docStatus === "blocked"
+        ? "Blocked"
+        : docStatus === "stale"
+          ? "Stale"
+          : docStatus === "applied"
+            ? "Complete ✓"
+            : docStatus === "awaiting_approval"
+              ? "Awaiting Review"
+              : docStatus === "cancelled"
+                ? "Cancelled"
+                : docStatus === "partial_failure" || docStatus === "failed"
+                  ? "Failed"
+                  : "Not Started"
+    );
 
     if (factoryDocumentationStageNote) {
-      factoryDocumentationStageNote.textContent =
-        "Documentation is the next planned stage and is not implemented in Phase 5.";
+      if (!docElig.eligible) {
+        factoryDocumentationStageNote.textContent = docElig.reason;
+      } else if (docStatus === "stale") {
+        factoryDocumentationStageNote.textContent =
+          "Upstream specs, code, or test/debug results changed. Regenerate documentation.";
+      } else if (docStatus === "awaiting_approval" && pendingDoc) {
+        factoryDocumentationStageNote.textContent =
+          `Draft for '${pendingDoc.target_path}' awaiting your review before saving.`;
+      } else if (docStatus === "applied" && docState.saved_document_path) {
+        factoryDocumentationStageNote.textContent =
+          `Saved approved documentation to '${docState.saved_document_path}'.`;
+      } else if (docStatus === "cancelled") {
+        factoryDocumentationStageNote.textContent =
+          "Documentation save cancelled cleanly. No workspace files modified.";
+      } else {
+        factoryDocumentationStageNote.textContent =
+          "Ready: generate grounded documentation for review and saving.";
+      }
     }
 
     if (factoryAdvanceDocumentationBtn) {
-      factoryAdvanceDocumentationBtn.disabled = true;
-      factoryAdvanceDocumentationBtn.textContent =
-        testingStatus === "passed"
-          ? "Documentation Stage (Not implemented in Phase 5)"
-          : "Documentation Stage Unavailable";
+      factoryAdvanceDocumentationBtn.disabled = isFactoryBusy || !docElig.eligible;
+      if (!docElig.eligible) {
+        factoryAdvanceDocumentationBtn.className = "stage-locked-btn";
+        factoryAdvanceDocumentationBtn.textContent = "Documentation Locked";
+      } else if (docStatus === "awaiting_approval") {
+        factoryAdvanceDocumentationBtn.className = "stage-action-btn";
+        factoryAdvanceDocumentationBtn.textContent = "Review Documentation Draft";
+      } else if (docStatus === "applied") {
+        factoryAdvanceDocumentationBtn.className = "stage-action-btn";
+        factoryAdvanceDocumentationBtn.textContent = "View Saved Documentation";
+      } else {
+        factoryAdvanceDocumentationBtn.className = "stage-action-btn";
+        factoryAdvanceDocumentationBtn.textContent = "Open Documentation Stage";
+      }
     }
 
     // Idea view vs edit reset
@@ -2314,6 +2645,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCodingSection(p);
     renderTestingSection(p);
     renderDebuggingSection(p);
+    renderDocumentationSection(p);
   }
 
   function renderDesignSection(p) {
@@ -4237,6 +4569,321 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  function getDocumentationEligibility(p) {
+    if (!p) {
+      return { eligible: false, reason: "Select a project first." };
+    }
+    if (!p.requirements_approved || p.requirements_status !== "approved" || !p.requirements) {
+      return { eligible: false, reason: "Requirements must be approved before generating documentation." };
+    }
+    if (!p.design_approved || p.design_status !== "approved" || p.design_stale || !p.design) {
+      return { eligible: false, reason: "Design must be approved and non-stale before generating documentation." };
+    }
+    return { eligible: true, reason: "Approved project specifications are ready for Documentation." };
+  }
+
+  function renderDocumentationApplyReport(docState) {
+    if (
+      !factoryDocApplyReport ||
+      !docReportBadge ||
+      !docReportMessage ||
+      !docReportLists
+    ) {
+      return;
+    }
+
+    const applied = docState && Array.isArray(docState.applied_files) ? docState.applied_files : [];
+    const failed = docState && Array.isArray(docState.failed_files) ? docState.failed_files : [];
+    const skipped = docState && Array.isArray(docState.skipped_files) ? docState.skipped_files : [];
+    const pending = docState ? docState.pending_proposal : null;
+    const lastError = docState ? docState.last_error : null;
+    const savedPath = docState ? docState.saved_document_path : null;
+
+    let reportStatus = null;
+    let reportMessage = "";
+
+    if (pending && (pending.status === "partial_failure" || pending.status === "failed")) {
+      reportStatus = pending.status;
+      reportMessage = lastError || "Saving documentation failed.";
+    } else if (failed.length > 0) {
+      reportStatus = applied.length > 0 ? "partial_failure" : "failed";
+      reportMessage = lastError || "Saving documentation failed.";
+    } else if (docState && docState.status === "applied" && savedPath) {
+      reportStatus = "applied";
+      reportMessage = `Approved documentation saved to '${savedPath}'${docState.saved_at ? ` at ${formatIsoTimestamp(docState.saved_at)}` : ""}.`;
+    } else if (docState && docState.status === "stale" && savedPath) {
+      reportStatus = "stale";
+      reportMessage = docState.stale_reason || `Previously saved documentation '${savedPath}' is now stale.`;
+    }
+
+    if (!reportStatus) {
+      factoryDocApplyReport.hidden = true;
+      docReportLists.innerHTML = "";
+      if (docOpenInWorkspaceBtn) docOpenInWorkspaceBtn.hidden = true;
+      return;
+    }
+
+    const isError = reportStatus === "partial_failure" || reportStatus === "failed";
+    factoryDocApplyReport.className = `coding-apply-report ${isError ? "report-error" : "report-success"}`;
+    if (docReportTitle) {
+      docReportTitle.textContent = isError
+        ? "Documentation Save Failed"
+        : reportStatus === "stale"
+          ? "Saved Documentation Now Stale"
+          : "Approved Documentation Saved";
+    }
+    docReportBadge.className = `stage-status-pill status-${reportStatus === "applied" ? "approved" : reportStatus.replace(/_/g, "-")}`;
+    docReportBadge.textContent =
+      reportStatus === "applied"
+        ? "Saved ✓"
+        : reportStatus === "stale"
+          ? "Stale"
+          : formatCodingTaskStatusLabel(reportStatus);
+    docReportMessage.textContent = reportMessage;
+
+    docReportLists.innerHTML = "";
+    if (applied.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      applied.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path} (${f.operation || f.change_type}, ${formatBytes(f.bytes_written || 0)})`;
+        ul.appendChild(li);
+      });
+      docReportLists.appendChild(ul);
+    }
+    if (failed.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      failed.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path}: ${f.error || "Write failed"}`;
+        ul.appendChild(li);
+      });
+      docReportLists.appendChild(ul);
+    }
+    if (skipped.length > 0) {
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      skipped.forEach((path) => {
+        const li = document.createElement("li");
+        li.textContent = `Skipped: ${path}`;
+        ul.appendChild(li);
+      });
+      docReportLists.appendChild(ul);
+    }
+
+    if (docOpenInWorkspaceBtn) {
+      docOpenInWorkspaceBtn.hidden = !savedPath;
+    }
+    factoryDocApplyReport.hidden = false;
+  }
+
+  function renderDocumentationSection(p) {
+    if (factoryDocEditForm) factoryDocEditForm.hidden = true;
+    if (docProposalViewBody) docProposalViewBody.hidden = false;
+
+    const elig = getDocumentationEligibility(p);
+    const docState = p && p.documentation_state ? p.documentation_state : {};
+    const pendingDoc = docState.pending_proposal || null;
+    const docStale = Boolean(
+      docState.stale || (pendingDoc && (pendingDoc.stale || pendingDoc.status === "stale"))
+    );
+    const effectiveStatus = !elig.eligible
+      ? "blocked"
+      : docStale
+        ? "stale"
+        : pendingDoc && pendingDoc.status === "pending_review"
+          ? "awaiting_approval"
+          : docState.status || "not_started";
+
+    if (docTargetPathInput && p && docTargetPathSyncedProjectId !== p.id) {
+      docTargetPathInput.value =
+        (pendingDoc && pendingDoc.target_path) ||
+        docState.saved_document_path ||
+        "README.md";
+      docTargetPathSyncedProjectId = p.id;
+    }
+
+    if (factoryDocStatusBadge) {
+      const badgeKey =
+        effectiveStatus === "blocked"
+          ? "not-generated"
+          : effectiveStatus === "applied"
+            ? "approved"
+            : effectiveStatus.replace(/_/g, "-");
+      factoryDocStatusBadge.className = `stage-status-pill status-${badgeKey}`;
+      factoryDocStatusBadge.textContent = formatDocumentationStatusLabel(effectiveStatus);
+    }
+
+    if (factoryDocMeta) {
+      if (!elig.eligible) {
+        factoryDocMeta.textContent = elig.reason;
+      } else if (docState.saved_document_path && effectiveStatus === "applied") {
+        factoryDocMeta.textContent = `Saved File: ${docState.saved_document_path}`;
+      } else if (pendingDoc) {
+        factoryDocMeta.textContent = `Draft ${pendingDoc.proposal_id} targeting '${pendingDoc.target_path}'`;
+      } else {
+        factoryDocMeta.textContent = elig.reason;
+      }
+    }
+
+    if (factoryGenerateDocBtn) {
+      factoryGenerateDocBtn.disabled = isFactoryBusy || !elig.eligible;
+      factoryGenerateDocBtn.textContent =
+        pendingDoc || docState.saved_document_path
+          ? "Regenerate Documentation"
+          : "Generate Documentation";
+    }
+    if (docTargetPathInput) {
+      docTargetPathInput.disabled = isFactoryBusy || !elig.eligible;
+    }
+
+    if (factoryDocStaleBanner && factoryDocStaleText) {
+      if (effectiveStatus === "stale" || docStale) {
+        factoryDocStaleText.textContent =
+          docState.stale_reason ||
+          (pendingDoc && pendingDoc.stale_reason) ||
+          "Upstream requirements, design, workspace files, test runs, or debugging outcomes changed. Regenerate documentation before saving.";
+        factoryDocStaleBanner.hidden = false;
+      } else {
+        factoryDocStaleText.textContent = "";
+        factoryDocStaleBanner.hidden = true;
+      }
+    }
+
+    if (!elig.eligible && !pendingDoc && !docState.saved_document_path) {
+      if (factoryDocLocked) factoryDocLocked.hidden = false;
+      if (factoryDocLockedText) factoryDocLockedText.textContent = elig.reason;
+      if (factoryDocUnlocked) factoryDocUnlocked.hidden = true;
+      return;
+    }
+
+    if (factoryDocLocked) factoryDocLocked.hidden = true;
+    if (factoryDocUnlocked) factoryDocUnlocked.hidden = false;
+
+    renderDocumentationApplyReport(docState);
+
+    if (!pendingDoc) {
+      if (factoryDocProposalPanel) factoryDocProposalPanel.hidden = true;
+      if (factoryDocEmpty) {
+        factoryDocEmpty.hidden = Boolean(docState.status === "applied" && docState.saved_document_path);
+      }
+      return;
+    }
+
+    if (factoryDocEmpty) factoryDocEmpty.hidden = true;
+    if (factoryDocProposalPanel) factoryDocProposalPanel.hidden = false;
+
+    const repStale = Boolean(docStale || pendingDoc.stale || pendingDoc.status === "stale");
+    if (docProposalHeading) {
+      docProposalHeading.textContent = pendingDoc.title || `Documentation Draft (${pendingDoc.proposal_id})`;
+    }
+    if (docProposalStatusBadge) {
+      const pKey = repStale
+        ? "stale"
+        : pendingDoc.status === "pending_review"
+          ? "proposal-ready"
+          : (pendingDoc.status || "pending_review").replace(/_/g, "-");
+      docProposalStatusBadge.className = `stage-status-pill status-${pKey}`;
+      docProposalStatusBadge.textContent = repStale
+        ? "Stale — Regenerate Before Saving"
+        : pendingDoc.status === "pending_review"
+          ? "Pending Review"
+          : formatCodingTaskStatusLabel(pendingDoc.status);
+    }
+    if (docProposalMeta) {
+      docProposalMeta.textContent = `Draft ${pendingDoc.proposal_id} • Updated ${formatIsoTimestamp(pendingDoc.updated_at)}`;
+    }
+    if (docProposalTargetPath) {
+      docProposalTargetPath.textContent = pendingDoc.target_path || "README.md";
+    }
+    if (docProposalOpBadge) {
+      const isUpd = pendingDoc.change_type === "update";
+      docProposalOpBadge.className = `stage-status-pill status-${isUpd ? "draft" : "planned"}`;
+      docProposalOpBadge.textContent = isUpd ? "Overwrite Existing File" : "Create New File";
+    }
+
+    if (docContextBlock && docContextFiles) {
+      const ctx = Array.isArray(pendingDoc.context_files_read) ? pendingDoc.context_files_read : [];
+      if (ctx.length > 0) {
+        populateUlList(docContextFiles, ctx, "");
+        docContextBlock.hidden = false;
+      } else {
+        docContextFiles.innerHTML = "";
+        docContextBlock.hidden = true;
+      }
+    }
+
+    if (docVerifiedSetupBlock && docVerifiedSetupFiles) {
+      const vFiles = Array.isArray(pendingDoc.setup_verified_from_files)
+        ? pendingDoc.setup_verified_from_files
+        : [];
+      if (vFiles.length > 0) {
+        populateUlList(docVerifiedSetupFiles, vFiles, "");
+        docVerifiedSetupBlock.hidden = false;
+      } else {
+        docVerifiedSetupFiles.innerHTML = "";
+        docVerifiedSetupBlock.hidden = true;
+      }
+    }
+
+    if (docUnconfirmedNotesBlock && docUnconfirmedNotes) {
+      const uNotes = Array.isArray(pendingDoc.unconfirmed_commands_notes)
+        ? pendingDoc.unconfirmed_commands_notes
+        : [];
+      if (uNotes.length > 0) {
+        populateUlList(docUnconfirmedNotes, uNotes, "");
+        docUnconfirmedNotesBlock.hidden = false;
+      } else {
+        docUnconfirmedNotes.innerHTML = "";
+        docUnconfirmedNotesBlock.hidden = true;
+      }
+    }
+
+    if (docTraceBlock && docTraceLinks) {
+      const traces = [];
+      (Array.isArray(pendingDoc.referenced_requirements) ? pendingDoc.referenced_requirements : []).forEach((r) => {
+        traces.push(`Requirement: ${r}`);
+      });
+      (Array.isArray(pendingDoc.referenced_task_ids) ? pendingDoc.referenced_task_ids : []).forEach((t) => {
+        traces.push(`Task: ${t}`);
+      });
+      if (pendingDoc.referenced_test_run_id) {
+        traces.push(`Test Run: ${pendingDoc.referenced_test_run_id}`);
+      }
+      if (pendingDoc.referenced_debugging_diagnosis_id) {
+        traces.push(`Debugging Diagnosis: ${pendingDoc.referenced_debugging_diagnosis_id}`);
+      }
+      if (traces.length > 0) {
+        populateUlList(docTraceLinks, traces, "");
+        docTraceBlock.hidden = false;
+      } else {
+        docTraceLinks.innerHTML = "";
+        docTraceBlock.hidden = true;
+      }
+    }
+
+    if (docProposalSummary) docProposalSummary.textContent = pendingDoc.summary || "";
+    if (docProposalContentPreview) docProposalContentPreview.textContent = pendingDoc.markdown_content || "";
+
+    if (factoryEditDocBtn) {
+      factoryEditDocBtn.disabled =
+        isFactoryBusy || !elig.eligible || repStale || pendingDoc.status !== "pending_review";
+    }
+    if (factoryCancelDocBtn) {
+      factoryCancelDocBtn.disabled =
+        isFactoryBusy || pendingDoc.status === "applied" || pendingDoc.status === "cancelled";
+    }
+    if (factoryApplyDocBtn) {
+      factoryApplyDocBtn.disabled =
+        isFactoryBusy || !elig.eligible || repStale || pendingDoc.status !== "pending_review";
+      factoryApplyDocBtn.textContent = repStale
+        ? "Cannot Save (Stale)"
+        : "Approve & Save Documentation";
+    }
+  }
+
   async function loadFactoryProjects(silent = false) {
     if (!silent) {
       hideFactoryError();
@@ -4319,6 +4966,7 @@ document.addEventListener("DOMContentLoaded", () => {
       activeFactoryProject = await response.json();
       activeFactoryProjectId = activeFactoryProject.id;
       selectedDebuggingFocusCases.clear();
+      docTargetPathSyncedProjectId = null;
       testingPresetsProjectId = null;
       testingPresetsState = null;
       if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
@@ -4692,6 +5340,16 @@ document.addEventListener("DOMContentLoaded", () => {
       } finally {
         hideFactoryLoading();
         setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  // Scroll to Requirements card from Stage 1 pipeline button
+  if (factoryAdvanceRequirementsBtn) {
+    factoryAdvanceRequirementsBtn.addEventListener("click", () => {
+      if (!activeFactoryProject) return;
+      if (factoryRequirementsCard && typeof factoryRequirementsCard.scrollIntoView === "function") {
+        factoryRequirementsCard.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
   }
@@ -5978,32 +6636,38 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  async function executeApplyRepairProposal(proposalId, confirmedOverwritePaths = []) {
+  async function executeWorkspaceApplyWithModal({
+    endpointUrl,
+    requestBody,
+    loadingMessage,
+    defaultErrorText,
+    defaultSuccessText,
+    logLabel,
+    modalTitle,
+    modalPromptLead,
+    confirmText,
+    modalHint,
+    resetTestingPresetsOnSuccess = false,
+    onConfirmOverwrite,
+  }) {
     if (!activeFactoryProject || isFactoryBusy) return;
 
     setFactoryControlsBusy(true);
     hideFactoryError();
     hideFactorySuccess();
-    showFactoryLoading("Applying approved debugging repair to workspace...");
+    showFactoryLoading(loadingMessage);
 
     let needsOverwriteConfirm = null;
 
     try {
-      const response = await fetch(
-        `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/debugging/repair/apply`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-          },
-          body: JSON.stringify({
-            proposal_id: proposalId,
-            approved: true,
-            confirmed_overwrite_paths: confirmedOverwritePaths,
-          }),
-        }
-      );
+      const response = await fetch(endpointUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
 
       let data = null;
       try {
@@ -6034,14 +6698,16 @@ document.addEventListener("DOMContentLoaded", () => {
           testingPresetsProjectId = null;
           await loadWorkspaceFiles();
         }
-        throw new Error((data && data.detail) || `Failed to apply repair proposal (${response.status})`);
+        throw new Error((data && data.detail) || `${defaultErrorText} (${response.status})`);
       }
 
       if (data && data.project) {
         activeFactoryProject = data.project;
       }
-      testingPresetsProjectId = null;
-      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      if (resetTestingPresetsOnSuccess) {
+        testingPresetsProjectId = null;
+        if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      }
       await loadFactoryProjects(true);
       await loadWorkspaceFiles();
 
@@ -6059,13 +6725,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
       renderFactoryProjectsList();
       renderActiveFactoryProject();
-      showFactorySuccess(
-        (data && data.detail) ||
-          "Approved repair applied. Previous test results are now stale — review and approve a fresh Stage 4 test run to verify."
-      );
+      showFactorySuccess((data && data.detail) || defaultSuccessText);
     } catch (err) {
-      console.error("Apply repair proposal error:", err);
-      showFactoryError(err.message || "Failed to apply repair proposal.");
+      console.error(`${logLabel} error:`, err);
+      showFactoryError(err.message || defaultErrorText);
     } finally {
       hideFactoryLoading();
       setFactoryControlsBusy(false);
@@ -6075,23 +6738,46 @@ document.addEventListener("DOMContentLoaded", () => {
           .map((filePath) => `<li><code>${escapeHtml(filePath)}</code></li>`)
           .join("");
         showModal({
-          title: "Confirm Overwrite",
+          title: modalTitle,
           bodyHtml: `
             <div style="display: flex; flex-direction: column; gap: 8px;">
-              <p>The following workspace file(s) already exist and will be overwritten by this repair:</p>
+              <p>${escapeHtml(modalPromptLead)}</p>
               <ul style="padding-left: 20px; margin: 4px 0;">${fileListItems}</ul>
-              <p style="font-size: 0.85rem; color: var(--text-muted);">Choose <strong>Overwrite &amp; Apply Repair</strong> to write those file(s), or <strong>Cancel</strong> to leave workspace untouched.</p>
+              <p style="font-size: 0.85rem; color: var(--text-muted);">${escapeHtml(modalHint)}</p>
             </div>
           `,
-          confirmText: "Overwrite & Apply Repair",
+          confirmText,
           cancelText: "Cancel",
           confirmVariant: "danger",
           onConfirm: async () => {
-            await executeApplyRepairProposal(proposalId, needsOverwriteConfirm);
+            await onConfirmOverwrite(needsOverwriteConfirm);
           },
         });
       }
     }
+  }
+
+  async function executeApplyRepairProposal(proposalId, confirmedOverwritePaths = []) {
+    if (!activeFactoryProject) return;
+    await executeWorkspaceApplyWithModal({
+      endpointUrl: `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/debugging/repair/apply`,
+      requestBody: {
+        proposal_id: proposalId,
+        approved: true,
+        confirmed_overwrite_paths: confirmedOverwritePaths,
+      },
+      loadingMessage: "Applying approved debugging repair to workspace...",
+      defaultErrorText: "Failed to apply repair proposal",
+      defaultSuccessText:
+        "Approved repair applied. Previous test results are now stale — review and approve a fresh Stage 4 test run to verify.",
+      logLabel: "Apply repair proposal",
+      modalTitle: "Confirm Overwrite",
+      modalPromptLead: "The following workspace file(s) already exist and will be overwritten by this repair:",
+      confirmText: "Overwrite & Apply Repair",
+      modalHint: "Choose Overwrite & Apply Repair to write those file(s), or Cancel to leave workspace untouched.",
+      resetTestingPresetsOnSuccess: true,
+      onConfirmOverwrite: (paths) => executeApplyRepairProposal(proposalId, paths),
+    });
   }
 
   if (factoryApplyRepairBtn) {
@@ -6101,6 +6787,252 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!activeFactoryProject || !pending) return;
       if (ds.stale || pending.stale || pending.status !== "pending_review") return;
       await executeApplyRepairProposal(pending.proposal_id, []);
+    });
+  }
+
+  // Stage 6: Documentation Navigation, Generation, Editing, Cancellation & Safe Save
+  if (factoryAdvanceDocumentationBtn) {
+    factoryAdvanceDocumentationBtn.addEventListener("click", () => {
+      if (!activeFactoryProject) return;
+      const elig = getDocumentationEligibility(activeFactoryProject);
+      if (!elig.eligible) return;
+      if (factoryDocumentationCard && typeof factoryDocumentationCard.scrollIntoView === "function") {
+        factoryDocumentationCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (factoryGenerateDocBtn && !factoryGenerateDocBtn.disabled) {
+        factoryGenerateDocBtn.focus();
+      }
+    });
+  }
+
+  if (factoryGenerateDocBtn) {
+    factoryGenerateDocBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+      const elig = getDocumentationEligibility(activeFactoryProject);
+      if (!elig.eligible) return;
+
+      const targetPath = docTargetPathInput ? (docTargetPathInput.value.trim() || "README.md") : "README.md";
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading(`Documentation Agent is preparing '${targetPath}' from approved project artifacts and workspace files...`);
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/documentation/generate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ target_path: targetPath }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to generate documentation (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess(
+          `Documentation draft prepared for '${targetPath}'. Review or edit the content below before saving to workspace.`
+        );
+      } catch (err) {
+        console.error("Generate documentation error:", err);
+        showFactoryError(err.message || "Failed to generate documentation draft.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  if (factoryEditDocBtn) {
+    factoryEditDocBtn.addEventListener("click", () => {
+      const dsDoc = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+      const pendingDoc = dsDoc ? dsDoc.pending_proposal : null;
+      if (!pendingDoc || pendingDoc.stale || pendingDoc.status !== "pending_review") return;
+      if (docEditTargetPath) docEditTargetPath.value = pendingDoc.target_path || "README.md";
+      if (docEditTitle) docEditTitle.value = pendingDoc.title || "";
+      if (docEditSummary) docEditSummary.value = pendingDoc.summary || "";
+      if (docEditMarkdown) docEditMarkdown.value = pendingDoc.markdown_content || "";
+      if (docProposalViewBody) docProposalViewBody.hidden = true;
+      if (factoryDocEditForm) factoryDocEditForm.hidden = false;
+    });
+  }
+
+  if (factoryCancelDocEditBtn) {
+    factoryCancelDocEditBtn.addEventListener("click", () => {
+      if (factoryDocEditForm) factoryDocEditForm.hidden = true;
+      if (docProposalViewBody) docProposalViewBody.hidden = false;
+    });
+  }
+
+  if (factoryDocEditForm) {
+    factoryDocEditForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const dsDoc = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+      const pendingDoc = dsDoc ? dsDoc.pending_proposal : null;
+      if (!activeFactoryProject || !pendingDoc || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Saving updated documentation draft (workspace files unchanged)...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/documentation/draft`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({
+              proposal_id: pendingDoc.proposal_id,
+              target_path: docEditTargetPath ? docEditTargetPath.value.trim() : pendingDoc.target_path,
+              title: docEditTitle ? docEditTitle.value.trim() : pendingDoc.title,
+              summary: docEditSummary ? docEditSummary.value.trim() : pendingDoc.summary,
+              markdown_content: docEditMarkdown ? docEditMarkdown.value : pendingDoc.markdown_content,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to save documentation draft (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        if (docTargetPathInput && activeFactoryProject.documentation_state && activeFactoryProject.documentation_state.pending_proposal) {
+          docTargetPathInput.value = activeFactoryProject.documentation_state.pending_proposal.target_path;
+        }
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Documentation draft edits saved for review. Workspace files were not modified yet.");
+      } catch (err) {
+        console.error("Update documentation draft error:", err);
+        showFactoryError(err.message || "Failed to update documentation draft.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  if (factoryCancelDocBtn) {
+    factoryCancelDocBtn.addEventListener("click", async () => {
+      const dsDoc = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+      const pendingDoc = dsDoc ? dsDoc.pending_proposal : null;
+      if (!activeFactoryProject || !pendingDoc || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Cancelling documentation proposal...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/documentation/cancel`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ proposal_id: pendingDoc.proposal_id }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to cancel documentation proposal (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Documentation save cancelled cleanly. No workspace files were modified.");
+      } catch (err) {
+        console.error("Cancel documentation error:", err);
+        showFactoryError(err.message || "Failed to cancel documentation proposal.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  async function executeApplyDocumentationProposal(
+    proposalId,
+    confirmedOverwritePaths = [],
+    expectedProposalHash = null
+  ) {
+    if (!activeFactoryProject) return;
+    await executeWorkspaceApplyWithModal({
+      endpointUrl: `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/documentation/apply`,
+      requestBody: {
+        proposal_id: proposalId,
+        approved: true,
+        expected_proposal_hash: expectedProposalHash,
+        confirmed_overwrite_paths: confirmedOverwritePaths,
+      },
+      loadingMessage: "Saving approved documentation to workspace...",
+      defaultErrorText: "Failed to save documentation",
+      defaultSuccessText: "Approved documentation saved safely to workspace.",
+      logLabel: "Apply documentation",
+      modalTitle: "Confirm Documentation Overwrite",
+      modalPromptLead: "The target documentation file already exists in your workspace:",
+      confirmText: "Overwrite & Save Documentation",
+      modalHint: "Choose Overwrite & Save Documentation to replace it, or Cancel to leave workspace untouched.",
+      resetTestingPresetsOnSuccess: false,
+      onConfirmOverwrite: (paths) =>
+        executeApplyDocumentationProposal(proposalId, paths, expectedProposalHash),
+    });
+  }
+
+  if (factoryApplyDocBtn) {
+    factoryApplyDocBtn.addEventListener("click", async () => {
+      const dsDoc = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+      const pendingDoc = dsDoc ? dsDoc.pending_proposal : null;
+      if (!activeFactoryProject || !pendingDoc) return;
+      if (dsDoc.stale || pendingDoc.stale || pendingDoc.status !== "pending_review") return;
+      await executeApplyDocumentationProposal(
+        pendingDoc.proposal_id,
+        [],
+        pendingDoc.proposal_hash || null
+      );
+    });
+  }
+
+  if (docOpenInWorkspaceBtn) {
+    docOpenInWorkspaceBtn.addEventListener("click", async () => {
+      const dsDoc = activeFactoryProject ? activeFactoryProject.documentation_state : null;
+      const savedPath = dsDoc ? dsDoc.saved_document_path : null;
+      if (!savedPath) return;
+      showWorkspaceView();
+      await loadWorkspaceFiles();
+      await viewWorkspaceFile(savedPath);
     });
   }
 
@@ -6167,9 +7099,11 @@ document.addEventListener("DOMContentLoaded", () => {
     renderCodingSection,
     renderTestingSection,
     renderDebuggingSection,
+    renderDocumentationSection,
     executeApplyCodingProposal,
     executeApplyTestFilesProposal,
     executeApplyRepairProposal,
+    executeApplyDocumentationProposal,
     loadTestingPresets,
     parseDesignFormPayload,
     viewWorkspaceFile,
