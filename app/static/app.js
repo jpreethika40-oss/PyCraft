@@ -436,11 +436,65 @@ document.addEventListener("DOMContentLoaded", () => {
     applyTheme(currentTheme);
   }
 
+  function createUiIcon(name, size = 16) {
+    const svgNs = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("class", "ui-icon");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.8");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
+    svg.setAttribute("aria-hidden", "true");
+
+    const addShape = (tag, attrs) => {
+      const el = document.createElementNS(svgNs, tag);
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+      svg.appendChild(el);
+    };
+
+    if (name === "sun") {
+      addShape("circle", { cx: "12", cy: "12", r: "4" });
+      [
+        ["12", "2", "12", "4"],
+        ["12", "20", "12", "22"],
+        ["4.93", "4.93", "6.34", "6.34"],
+        ["17.66", "17.66", "19.07", "19.07"],
+        ["2", "12", "4", "12"],
+        ["20", "12", "22", "12"],
+        ["6.34", "17.66", "4.93", "19.07"],
+        ["19.07", "4.93", "17.66", "6.34"],
+      ].forEach(([x1, y1, x2, y2]) => addShape("line", { x1, y1, x2, y2 }));
+    } else if (name === "moon") {
+      addShape("path", { d: "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" });
+    } else if (name === "pencil") {
+      addShape("path", { d: "M12 20h9" });
+      addShape("path", { d: "M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" });
+    } else if (name === "trash") {
+      addShape("polyline", { points: "3 6 5 6 21 6" });
+      addShape("path", {
+        d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+      });
+    } else if (name === "file") {
+      addShape("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" });
+      addShape("polyline", { points: "14 2 14 8 20 8" });
+    }
+    return svg;
+  }
+
   function applyTheme(theme) {
     currentTheme = theme;
     document.documentElement.setAttribute("data-theme", theme);
     if (themeIcon) {
-      themeIcon.textContent = theme === "dark" ? "☀️" : "🌙";
+      themeIcon.replaceChildren(createUiIcon(theme === "dark" ? "sun" : "moon", 18));
+    }
+    if (themeToggleBtn) {
+      const nextLabel = theme === "dark" ? "Switch to Light Theme" : "Switch to Dark Theme";
+      themeToggleBtn.title = nextLabel;
+      themeToggleBtn.setAttribute("aria-label", nextLabel);
     }
     try {
       localStorage.setItem(STORAGE_KEYS.THEME, theme);
@@ -679,7 +733,7 @@ document.addEventListener("DOMContentLoaded", () => {
       renameBtn.className = "chat-item-btn";
       renameBtn.title = "Rename chat";
       renameBtn.setAttribute("aria-label", "Rename chat");
-      renameBtn.textContent = "✏️";
+      renameBtn.appendChild(createUiIcon("pencil", 13));
       renameBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         renameChatPrompt(chat.id);
@@ -691,7 +745,7 @@ document.addEventListener("DOMContentLoaded", () => {
       deleteBtn.className = "chat-item-btn";
       deleteBtn.title = "Delete chat";
       deleteBtn.setAttribute("aria-label", "Delete chat");
-      deleteBtn.textContent = "🗑️";
+      deleteBtn.appendChild(createUiIcon("trash", 13));
       deleteBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         deleteChatPrompt(chat.id);
@@ -741,11 +795,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const bubble = document.createElement("div");
     bubble.className = "message-bubble";
-    bubble.textContent = text; // Safe text rendering
+    const safeText = typeof text === "string" ? text : String(text ?? "");
+
+    if (
+      role === "assistant" &&
+      !isError &&
+      window.PyCraftMarkdown &&
+      typeof window.PyCraftMarkdown.renderSafeMarkdownElement === "function"
+    ) {
+      bubble.classList.add("formatted-markdown");
+      bubble.appendChild(window.PyCraftMarkdown.renderSafeMarkdownElement(safeText, document));
+    } else {
+      bubble.textContent = safeText; // Safe plain text rendering
+    }
 
     // Check if the assistant message is prompting to delete a file
     if (role === "assistant" && !isError) {
-      const deleteMatch = text.match(/delete\s+[`"']?([a-zA-Z0-9_\-\.\/]+)[`"']?\s*\?\s*this cannot be undone/i);
+      const deleteMatch = safeText.match(/delete\s+[`"']?([a-zA-Z0-9_\-\.\/]+)[`"']?\s*\?\s*this cannot be undone/i);
       if (deleteMatch && deleteMatch[1]) {
         const targetFile = deleteMatch[1];
         const actionGroup = document.createElement("div");
@@ -1112,7 +1178,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <li><strong>Chat:</strong> Ask questions, write code, or get explanations across all programming languages.</li>
               <li><strong>Workspace Tools:</strong> Ask PyCraft to inspect or create files (e.g. <em>"List my workspace files"</em> or <em>"Create palindrome.py"</em>).</li>
               <li><strong>Safety:</strong> Existing files are protected from accidental overwrite; PyCraft will ask for your confirmation before replacing any file.</li>
-              <li><strong>Saved Chats:</strong> Conversations are automatically saved locally and can be reopened, renamed, or deleted from the sidebar (☰).</li>
+              <li><strong>Saved Chats:</strong> Conversations are automatically saved locally and can be reopened, renamed, or deleted from the sidebar menu button in the top-left corner.</li>
             </ul>
           </div>
         `,
@@ -1241,7 +1307,9 @@ document.addEventListener("DOMContentLoaded", () => {
           li.setAttribute("title", `View ${filePath}`);
 
           const iconSpan = document.createElement("span");
-          iconSpan.textContent = "📄";
+          iconSpan.className = "file-item-icon";
+          iconSpan.setAttribute("aria-hidden", "true");
+          iconSpan.appendChild(createUiIcon("file", 15));
 
           const nameSpan = document.createElement("span");
           nameSpan.className = "file-item-name";
@@ -1249,14 +1317,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
           const actionSpan = document.createElement("span");
           actionSpan.className = "file-item-action";
-          actionSpan.textContent = "Click to view &rarr;";
+          actionSpan.textContent = "Click to view →";
 
           const deleteBtn = document.createElement("button");
           deleteBtn.type = "button";
           deleteBtn.className = "file-item-delete-btn";
           deleteBtn.setAttribute("aria-label", `Delete ${filePath}`);
           deleteBtn.setAttribute("title", `Delete ${filePath}`);
-          deleteBtn.textContent = "🗑️";
+          deleteBtn.appendChild(createUiIcon("trash", 14));
           deleteBtn.addEventListener("click", (e) => {
             e.stopPropagation();
             confirmDeleteFile(filePath);

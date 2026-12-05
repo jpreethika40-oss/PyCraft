@@ -13,13 +13,14 @@
     <!-- Top Application Menu Bar -->
     <header class="app-header">
       <div class="header-left">
-        <!-- ☰ Sidebar Menu Button -->
+        <!-- Sidebar Menu Button -->
         <button type="button" id="sidebar-toggle-btn" class="icon-nav-btn" title="Toggle Sidebar (Chats & Workspace)"
           aria-label="Toggle Sidebar" aria-expanded="false">
-          <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true">
-            <path fill-rule="evenodd"
-              d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
-              clip-rule="evenodd" />
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
           </svg>
         </button>
 
@@ -36,10 +37,23 @@
               </button>
               <div class="dropdown-menu" id="menu-file-dropdown" role="menu" aria-labelledby="menu-file-trigger" hidden>
                 <button type="button" class="dropdown-action-btn" id="action-file-new-chat" role="menuitem">
-                  <span class="action-icon">➕</span> New Chat
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </span>
+                  New Chat
                 </button>
                 <button type="button" class="dropdown-action-btn" id="action-file-open-workspace" role="menuitem">
-                  <span class="action-icon">📁</span> Open Workspace
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z" />
+                    </svg>
+                  </span>
+                  Open Workspace
                 </button>
               </div>
             </li>
@@ -52,12 +66,26 @@
               </button>
               <div class="dropdown-menu" id="menu-edit-dropdown" role="menu" aria-labelledby="menu-edit-trigger" hidden>
                 <button type="button" class="dropdown-action-btn" id="action-edit-copy-response" role="menuitem">
-                  <span class="action-icon">📋</span> Copy Last Response
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                    </svg>
+                  </span>
+                  Copy Last Response
                 </button>
                 <div class="menu-divider" role="separator"></div>
                 <button type="button" class="dropdown-action-btn danger-action" id="action-edit-clear-chat"
                   role="menuitem">
-                  <span class="action-icon">🧹</span> Clear Current Chat...
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                    </svg>
+                  </span>
+                  Clear Current Chat...
                 </button>
               </div>
             </li>
@@ -70,17 +98,51 @@
               </button>
               <div class="dropdown-menu" id="menu-view-dropdown" role="menu" aria-labelledby="menu-view-trigger" hidden>
                 <button type="button" class="dropdown-action-btn" id="action-view-toggle-sidebar" role="menuitem">
-                  <span class="action-icon">☰</span> Show / Hide Sidebar
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <line x1="3" y1="6" x2="21" y2="6" />
+                      <line x1="3" y1="12" x2="21" y2="12" />
+                      <line x1="3" y1="18" x2="21" y2="18" />
+                    </svg>
+                  </span>
+                  Show / Hide Sidebar
                 </button>
                 <button type="button" class="dropdown-action-btn" id="action-view-show-workspace" role="menuitem">
-                  <span class="action-icon">📁</span> Show Workspace
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z" />
+                    </svg>
+                  </span>
+                  Show Workspace
                 </button>
                 <div class="menu-divider" role="separator"></div>
                 <button type="button" class="dropdown-action-btn" id="action-view-dark-theme" role="menuitem">
-                  <span class="action-icon">🌙</span> Dark Theme
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                    </svg>
+                  </span>
+                  Dark Theme
                 </button>
                 <button type="button" class="dropdown-action-btn" id="action-view-light-theme" role="menuitem">
-                  <span class="action-icon">☀️</span> Light Theme
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <circle cx="12" cy="12" r="4" />
+                      <line x1="12" y1="2" x2="12" y2="4" />
+                      <line x1="12" y1="20" x2="12" y2="22" />
+                      <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+                      <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+                      <line x1="2" y1="12" x2="4" y2="12" />
+                      <line x1="20" y1="12" x2="22" y2="12" />
+                      <line x1="6.34" y1="17.66" x2="4.93" y2="19.07" />
+                      <line x1="19.07" y1="4.93" x2="17.66" y2="6.34" />
+                    </svg>
+                  </span>
+                  Light Theme
                 </button>
               </div>
             </li>
@@ -93,10 +155,27 @@
               </button>
               <div class="dropdown-menu" id="menu-help-dropdown" role="menu" aria-labelledby="menu-help-trigger" hidden>
                 <button type="button" class="dropdown-action-btn" id="action-help-how-to" role="menuitem">
-                  <span class="action-icon">💡</span> How to use PyCraft
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <path d="M9 18h6" />
+                      <path d="M10 22h4" />
+                      <path
+                        d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                    </svg>
+                  </span>
+                  How to use PyCraft
                 </button>
                 <button type="button" class="dropdown-action-btn" id="action-help-about" role="menuitem">
-                  <span class="action-icon">ℹ️</span> About PyCraft
+                  <span class="action-icon" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round" width="15" height="15">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="16" x2="12" y2="12" />
+                      <line x1="12" y1="8" x2="12.01" y2="8" />
+                    </svg>
+                  </span>
+                  About PyCraft
                 </button>
               </div>
             </li>
@@ -111,13 +190,32 @@
         <!-- Factory Entry Point -->
         <button type="button" id="header-factory-btn" class="header-action-btn" title="Open Software Factory"
           aria-label="Open Software Factory">
-          🏭 Factory
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" width="15" height="15" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+            <polyline points="2 17 12 22 22 17" />
+            <polyline points="2 12 12 17 22 12" />
+          </svg>
+          <span>Factory</span>
         </button>
 
         <!-- Theme Toggle Switch Button -->
-        <button type="button" id="theme-toggle-btn" class="icon-nav-btn" title="Switch Theme (Dark / Light)"
-          aria-label="Toggle Dark and Light theme">
-          <span id="theme-icon" aria-hidden="true">☀️</span>
+        <button type="button" id="theme-toggle-btn" class="icon-nav-btn" title="Switch to Light Theme"
+          aria-label="Switch to Light Theme">
+          <span id="theme-icon" class="theme-icon-slot" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+              <circle cx="12" cy="12" r="4" />
+              <line x1="12" y1="2" x2="12" y2="4" />
+              <line x1="12" y1="20" x2="12" y2="22" />
+              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+              <line x1="2" y1="12" x2="4" y2="12" />
+              <line x1="20" y1="12" x2="22" y2="12" />
+              <line x1="6.34" y1="17.66" x2="4.93" y2="19.07" />
+              <line x1="19.07" y1="4.93" x2="17.66" y2="6.34" />
+            </svg>
+          </span>
         </button>
 
         <!-- New Chat Quick Action -->
@@ -166,14 +264,20 @@
         <div class="sidebar-footer">
           <button type="button" id="sidebar-factory-btn" class="sidebar-footer-btn factory-toggle-btn"
             title="Open Software Factory">
-            <span aria-hidden="true">🏭</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+              <polyline points="2 17 12 22 22 17" />
+              <polyline points="2 12 12 17 22 12" />
+            </svg>
             <span class="footer-btn-label">Software Factory</span>
             <span id="sidebar-factory-badge" class="sidebar-badge" hidden>0</span>
           </button>
           <button type="button" id="sidebar-workspace-btn" class="sidebar-footer-btn workspace-toggle-btn"
             title="Open Workspace file browser">
-            <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-              <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+              <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z" />
             </svg>
             <span class="footer-btn-label">Workspace Files</span>
             <span id="sidebar-workspace-badge" class="sidebar-badge" hidden>0</span>
@@ -230,11 +334,13 @@
               <div class="composer-box">
                 <textarea id="message-input" class="message-input" rows="1" placeholder="Send a message..."
                   aria-label="Message input" required></textarea>
-                <button type="submit" id="send-button" class="send-button" aria-label="Send message">
-                  <svg class="send-icon" viewBox="0 0 20 20" fill="currentColor" width="18" height="18"
+                <button type="submit" id="send-button" class="send-button" title="Send message"
+                  aria-label="Send message">
+                  <svg class="ui-icon send-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"
                     aria-hidden="true">
-                    <path
-                      d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z" />
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
                   </svg>
                 </button>
               </div>
@@ -248,8 +354,9 @@
             <!-- Workspace Panel Header -->
             <div class="workspace-panel-header">
               <div class="workspace-title-group">
-                <svg viewBox="0 0 20 20" fill="currentColor" width="18" height="18" aria-hidden="true">
-                  <path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" />
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true">
+                  <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z" />
                 </svg>
                 <h2 class="workspace-panel-title">Workspace Files</h2>
                 <span id="workspace-count-badge" class="workspace-count-badge">0 files</span>
@@ -257,10 +364,10 @@
               <div class="workspace-header-actions">
                 <button type="button" id="workspace-refresh-btn" class="icon-nav-btn" title="Refresh files"
                   aria-label="Refresh workspace files">
-                  <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-                    <path fill-rule="evenodd"
-                      d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z"
-                      clip-rule="evenodd" />
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
                   </svg>
                 </button>
                 <button type="button" id="workspace-close-btn" class="workspace-return-btn"
@@ -305,7 +412,12 @@
                     </button>
                     <button type="button" id="viewer-delete-btn" class="viewer-nav-btn danger-nav-btn"
                       title="Delete this file" aria-label="Delete file">
-                      🗑️ Delete file
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                        stroke-linecap="round" stroke-linejoin="round" width="14" height="14" aria-hidden="true">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                      <span>Delete file</span>
                     </button>
                   </div>
                   <div class="viewer-file-meta">
@@ -338,7 +450,12 @@
             <!-- Factory Header -->
             <div class="factory-header">
               <div class="factory-title-group">
-                <span aria-hidden="true">🏭</span>
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round" width="20" height="20" aria-hidden="true">
+                  <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                  <polyline points="2 17 12 22 22 17" />
+                  <polyline points="2 12 12 17 22 12" />
+                </svg>
                 <div>
                   <h2 class="factory-title">Software Factory</h2>
                   <p class="factory-subtitle">Structured project requirements analysis and stage approval</p>
@@ -350,10 +467,10 @@
                 </button>
                 <button type="button" id="factory-refresh-btn" class="icon-nav-btn" title="Refresh projects"
                   aria-label="Refresh Factory projects">
-                  <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true">
-                    <path fill-rule="evenodd"
-                      d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.099a1 1 0 01.762 1.185A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.608-1.234z"
-                      clip-rule="evenodd" />
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
                   </svg>
                 </button>
                 <button type="button" id="factory-close-btn" class="workspace-return-btn" title="Return to chat"
@@ -455,7 +572,8 @@
                       <div id="factory-current-stage-card" class="stage-step-card stage-active">
                         <div class="stage-step-header">
                           <span class="stage-step-name">1. Requirements</span>
-                          <span id="factory-stage-pill-requirements" class="stage-status-pill status-not-generated stage-step-pill">Not Started</span>
+                          <span id="factory-stage-pill-requirements"
+                            class="stage-status-pill status-not-generated stage-step-pill">Not Started</span>
                         </div>
                         <p id="factory-current-stage-desc" class="stage-step-desc">Role: Requirements Analyst</p>
                         <button type="button" id="factory-advance-requirements-btn" class="stage-action-btn">
@@ -465,7 +583,8 @@
                       <div id="factory-next-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
                           <span class="stage-step-name">2. Design</span>
-                          <span id="factory-stage-pill-design" class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
+                          <span id="factory-stage-pill-design"
+                            class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
                         </div>
                         <p id="factory-next-stage-note" class="stage-step-desc">Locked until requirements are approved.
                         </p>
@@ -476,7 +595,8 @@
                       <div id="factory-coding-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
                           <span class="stage-step-name">3. Coding</span>
-                          <span id="factory-stage-pill-coding" class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
+                          <span id="factory-stage-pill-coding"
+                            class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
                         </div>
                         <p id="factory-coding-stage-note" class="stage-step-desc">Locked until design is approved.</p>
                         <button type="button" id="factory-advance-coding-btn" class="stage-locked-btn" disabled>
@@ -486,7 +606,8 @@
                       <div id="factory-testing-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
                           <span class="stage-step-name">4. Testing</span>
-                          <span id="factory-stage-pill-testing" class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
+                          <span id="factory-stage-pill-testing"
+                            class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
                         </div>
                         <p id="factory-testing-stage-note" class="stage-step-desc">Locked until design is approved.</p>
                         <button type="button" id="factory-advance-testing-btn" class="stage-locked-btn" disabled>
@@ -496,9 +617,11 @@
                       <div id="factory-debugging-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
                           <span class="stage-step-name">5. Debugging</span>
-                          <span id="factory-stage-pill-debugging" class="stage-status-pill status-not-generated stage-step-pill">Unavailable</span>
+                          <span id="factory-stage-pill-debugging"
+                            class="stage-status-pill status-not-generated stage-step-pill">Unavailable</span>
                         </div>
-                        <p id="factory-debugging-stage-note" class="stage-step-desc">Unlocks after a failed or timed-out test run.</p>
+                        <p id="factory-debugging-stage-note" class="stage-step-desc">Unlocks after a failed or timed-out
+                          test run.</p>
                         <button type="button" id="factory-advance-debugging-btn" class="stage-locked-btn" disabled>
                           Debugging Unavailable
                         </button>
@@ -506,9 +629,11 @@
                       <div id="factory-documentation-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
                           <span class="stage-step-name">6. Documentation</span>
-                          <span id="factory-stage-pill-documentation" class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
+                          <span id="factory-stage-pill-documentation"
+                            class="stage-status-pill status-not-generated stage-step-pill">Blocked</span>
                         </div>
-                        <p id="factory-documentation-stage-note" class="stage-step-desc">Locked until requirements and design are approved.</p>
+                        <p id="factory-documentation-stage-note" class="stage-step-desc">Locked until requirements and
+                          design are approved.</p>
                         <button type="button" id="factory-advance-documentation-btn" class="stage-locked-btn" disabled>
                           Documentation Locked
                         </button>
@@ -1127,12 +1252,15 @@
                       <div class="factory-req-title-group">
                         <div class="factory-req-title-row">
                           <h3 class="factory-section-heading">Debugging &amp; Failure Investigation</h3>
-                          <span id="factory-debugging-status-badge" class="stage-status-pill status-not-generated">Unavailable</span>
+                          <span id="factory-debugging-status-badge"
+                            class="stage-status-pill status-not-generated">Unavailable</span>
                         </div>
-                        <span id="factory-debugging-meta" class="factory-meta-text">Requires a saved failed or timed-out test run for the current workspace</span>
+                        <span id="factory-debugging-meta" class="factory-meta-text">Requires a saved failed or timed-out
+                          test run for the current workspace</span>
                       </div>
                       <div class="factory-req-actions">
-                        <button type="button" id="factory-investigate-failure-btn" class="factory-primary-btn" disabled hidden>
+                        <button type="button" id="factory-investigate-failure-btn" class="factory-primary-btn" disabled
+                          hidden>
                           Investigate Failure
                         </button>
                       </div>
@@ -1141,7 +1269,8 @@
                     <div id="factory-debugging-stale-banner" class="factory-stale-banner" hidden>
                       <span class="stale-icon">!</span>
                       <span id="factory-debugging-stale-text">
-                        Workspace files, design, or requirements changed after this debugging diagnosis or repair proposal was created.
+                        Workspace files, design, or requirements changed after this debugging diagnosis or repair
+                        proposal was created.
                       </span>
                     </div>
 
@@ -1149,7 +1278,8 @@
                       <div class="debugging-retest-content">
                         <strong>Repair Applied — Needs a New Test Run</strong>
                         <p>
-                          Previous test results are now marked stale. Review and explicitly approve a fresh Stage 4 test run before treating this issue as fixed.
+                          Previous test results are now marked stale. Review and explicitly approve a fresh Stage 4 test
+                          run before treating this issue as fixed.
                         </p>
                       </div>
                       <button type="button" id="factory-debugging-retest-btn" class="stage-action-btn">
@@ -1158,7 +1288,8 @@
                     </div>
 
                     <div id="factory-debugging-locked" class="factory-empty-req">
-                      <p id="factory-debugging-locked-text">Debugging is available only after a non-stale failed or timed-out test run.</p>
+                      <p id="factory-debugging-locked-text">Debugging is available only after a non-stale failed or
+                        timed-out test run.</p>
                     </div>
 
                     <div id="factory-debugging-unlocked" class="coding-workspace-body" hidden>
@@ -1168,7 +1299,8 @@
                           <div class="coding-proposal-title-group">
                             <div class="factory-req-title-row">
                               <h4 class="coding-proposal-heading">Saved Test Output (Observed Facts)</h4>
-                              <span id="debugging-run-status-badge" class="stage-status-pill status-failed">Failed</span>
+                              <span id="debugging-run-status-badge"
+                                class="stage-status-pill status-failed">Failed</span>
                             </div>
                             <span id="debugging-run-evidence-meta" class="factory-meta-text"></span>
                           </div>
@@ -1188,8 +1320,10 @@
                         <div class="coding-proposal-header">
                           <div class="coding-proposal-title-group">
                             <div class="factory-req-title-row">
-                              <h4 id="debugging-diagnosis-heading" class="coding-proposal-heading">Debugging Diagnosis</h4>
-                              <span id="debugging-diagnosis-badge" class="stage-status-pill status-draft">Diagnosis Ready</span>
+                              <h4 id="debugging-diagnosis-heading" class="coding-proposal-heading">Debugging Diagnosis
+                              </h4>
+                              <span id="debugging-diagnosis-badge" class="stage-status-pill status-draft">Diagnosis
+                                Ready</span>
                             </div>
                             <span id="debugging-diagnosis-meta" class="factory-meta-text"></span>
                           </div>
@@ -1257,13 +1391,17 @@
                         <div class="coding-proposal-header">
                           <div class="coding-proposal-title-group">
                             <div class="factory-req-title-row">
-                              <h4 id="debugging-proposal-heading" class="coding-proposal-heading">Proposed Repair Changes</h4>
-                              <span id="debugging-proposal-status-badge" class="stage-status-pill status-proposal-ready">Awaiting Review</span>
+                              <h4 id="debugging-proposal-heading" class="coding-proposal-heading">Proposed Repair
+                                Changes</h4>
+                              <span id="debugging-proposal-status-badge"
+                                class="stage-status-pill status-proposal-ready">Awaiting Review</span>
                             </div>
-                            <span id="debugging-proposal-meta" class="factory-meta-text">Inspect every complete repair file below before cancelling or approving.</span>
+                            <span id="debugging-proposal-meta" class="factory-meta-text">Inspect every complete repair
+                              file below before cancelling or approving.</span>
                           </div>
                           <div class="coding-proposal-actions">
-                            <button type="button" id="factory-cancel-repair-btn" class="modal-btn secondary-btn" disabled>
+                            <button type="button" id="factory-cancel-repair-btn" class="modal-btn secondary-btn"
+                              disabled>
                               Cancel Repair
                             </button>
                             <button type="button" id="factory-apply-repair-btn" class="factory-approve-btn" disabled>
@@ -1296,16 +1434,20 @@
                       <div class="factory-req-title-group">
                         <div class="factory-req-title-row">
                           <h3 class="factory-section-heading">Project Documentation</h3>
-                          <span id="factory-doc-status-badge" class="stage-status-pill status-not-generated">Not Started</span>
+                          <span id="factory-doc-status-badge" class="stage-status-pill status-not-generated">Not
+                            Started</span>
                         </div>
                         <p class="factory-role-note">
-                          Prepared by the <strong>Documentation Agent</strong> specialist role using your configured model (not a separate AI model).
+                          Prepared by the <strong>Documentation Agent</strong> specialist role using your configured
+                          model (not a separate AI model).
                         </p>
-                        <span id="factory-doc-meta" class="factory-meta-text">Requires current approved requirements and design</span>
+                        <span id="factory-doc-meta" class="factory-meta-text">Requires current approved requirements and
+                          design</span>
                       </div>
                       <div class="doc-toolbar-controls">
                         <label for="doc-target-path-input" class="doc-path-label">Target File</label>
-                        <input type="text" id="doc-target-path-input" class="factory-input doc-target-input" value="README.md" maxlength="500" placeholder="README.md" />
+                        <input type="text" id="doc-target-path-input" class="factory-input doc-target-input"
+                          value="README.md" maxlength="500" placeholder="README.md" />
                         <button type="button" id="factory-generate-doc-btn" class="factory-primary-btn" disabled>
                           Generate Documentation
                         </button>
@@ -1315,7 +1457,8 @@
                     <div id="factory-doc-stale-banner" class="factory-stale-banner" hidden>
                       <span class="stale-icon">!</span>
                       <span id="factory-doc-stale-text">
-                        Upstream requirements, design, workspace files, test results, or debugging outcomes changed. Regenerate documentation before saving.
+                        Upstream requirements, design, workspace files, test results, or debugging outcomes changed.
+                        Regenerate documentation before saving.
                       </span>
                     </div>
 
@@ -1344,7 +1487,8 @@
                       <!-- Empty Draft State -->
                       <div id="factory-doc-empty" class="factory-empty-req">
                         <p>
-                          No pending documentation draft. Enter a safe target file path (such as <code>README.md</code>) and select <strong>Generate Documentation</strong>.
+                          No pending documentation draft. Enter a safe target file path (such as <code>README.md</code>)
+                          and select <strong>Generate Documentation</strong>.
                         </p>
                       </div>
 
@@ -1354,9 +1498,11 @@
                           <div class="coding-proposal-title-group">
                             <div class="factory-req-title-row">
                               <h4 id="doc-proposal-heading" class="coding-proposal-heading">Documentation Draft</h4>
-                              <span id="doc-proposal-status-badge" class="stage-status-pill status-proposal-ready">Awaiting Approval</span>
+                              <span id="doc-proposal-status-badge"
+                                class="stage-status-pill status-proposal-ready">Awaiting Approval</span>
                             </div>
-                            <span id="doc-proposal-meta" class="factory-meta-text">Review or edit the target path and Markdown content below before approving a workspace save.</span>
+                            <span id="doc-proposal-meta" class="factory-meta-text">Review or edit the target path and
+                              Markdown content below before approving a workspace save.</span>
                           </div>
                           <div class="coding-proposal-actions">
                             <button type="button" id="factory-edit-doc-btn" class="viewer-nav-btn" disabled>
@@ -1373,7 +1519,8 @@
 
                         <div class="doc-target-preview-bar">
                           <span>Exact Target Path: <code id="doc-proposal-target-path">README.md</code></span>
-                          <span id="doc-proposal-op-badge" class="stage-status-pill status-planned">Create New File</span>
+                          <span id="doc-proposal-op-badge" class="stage-status-pill status-planned">Create New
+                            File</span>
                         </div>
 
                         <div class="debugging-links-grid">
@@ -1405,7 +1552,8 @@
                           </div>
                           <div class="req-block">
                             <h4>Proposed Document Content (Full Markdown Preview)</h4>
-                            <pre class="viewer-pre doc-preview-pre"><code id="doc-proposal-content-preview"></code></pre>
+                            <pre
+                              class="viewer-pre doc-preview-pre"><code id="doc-proposal-content-preview"></code></pre>
                           </div>
                         </div>
 
@@ -1413,7 +1561,8 @@
                         <form id="factory-doc-edit-form" class="factory-edit-form" hidden>
                           <div class="factory-form-group">
                             <label for="doc-edit-target-path" class="factory-label">Target Workspace File Path</label>
-                            <input type="text" id="doc-edit-target-path" class="factory-input" maxlength="500" required />
+                            <input type="text" id="doc-edit-target-path" class="factory-input" maxlength="500"
+                              required />
                           </div>
                           <div class="factory-form-group">
                             <label for="doc-edit-title" class="factory-label">Title</label>
@@ -1421,15 +1570,19 @@
                           </div>
                           <div class="factory-form-group">
                             <label for="doc-edit-summary" class="factory-label">Summary</label>
-                            <textarea id="doc-edit-summary" class="factory-textarea" rows="2" maxlength="10000" required></textarea>
+                            <textarea id="doc-edit-summary" class="factory-textarea" rows="2" maxlength="10000"
+                              required></textarea>
                           </div>
                           <div class="factory-form-group">
                             <label for="doc-edit-markdown" class="factory-label">Markdown Content</label>
-                            <textarea id="doc-edit-markdown" class="factory-textarea doc-markdown-editor" rows="16" required></textarea>
+                            <textarea id="doc-edit-markdown" class="factory-textarea doc-markdown-editor" rows="16"
+                              required></textarea>
                           </div>
                           <div class="factory-form-actions">
-                            <button type="button" id="factory-cancel-doc-edit-btn" class="modal-btn secondary-btn">Cancel Edit</button>
-                            <button type="submit" id="factory-save-doc-edit-btn" class="factory-primary-btn">Save Draft Changes</button>
+                            <button type="button" id="factory-cancel-doc-edit-btn"
+                              class="modal-btn secondary-btn">Cancel Edit</button>
+                            <button type="submit" id="factory-save-doc-edit-btn" class="factory-primary-btn">Save Draft
+                              Changes</button>
                           </div>
                         </form>
                       </div>
@@ -1459,6 +1612,7 @@
     </div>
   </div>
 
+  <script src="/static/markdown.js"></script>
   <script src="/static/app.js"></script>
 </body>
 
