@@ -492,13 +492,22 @@
                       </div>
                       <div id="factory-debugging-stage-card" class="stage-step-card stage-locked">
                         <div class="stage-step-header">
-                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-label">Stage 5</span>
                           <span class="stage-step-name">5. Debugging</span>
                         </div>
-                        <p id="factory-debugging-stage-note" class="stage-step-desc">Planned next stage (unavailable).
-                        </p>
+                        <p id="factory-debugging-stage-note" class="stage-step-desc">Unlocks after a failed or timed-out test run.</p>
                         <button type="button" id="factory-advance-debugging-btn" class="stage-locked-btn" disabled>
-                          Debugging Stage Unavailable
+                          Debugging Unavailable
+                        </button>
+                      </div>
+                      <div id="factory-documentation-stage-card" class="stage-step-card stage-locked">
+                        <div class="stage-step-header">
+                          <span class="stage-step-label">Next Planned Stage</span>
+                          <span class="stage-step-name">6. Documentation</span>
+                        </div>
+                        <p id="factory-documentation-stage-note" class="stage-step-desc">Planned next stage (unavailable).</p>
+                        <button type="button" id="factory-advance-documentation-btn" class="stage-locked-btn" disabled>
+                          Documentation Unavailable
                         </button>
                       </div>
                     </div>
@@ -1104,6 +1113,175 @@
                         <div id="testing-run-history-block" class="req-block" hidden>
                           <h4>Recent Run History</h4>
                           <ul id="testing-run-history-list" class="req-list coding-mono-list"></ul>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Specialist Stage 5: Debugging Agent -->
+                  <div id="factory-debugging-card" class="factory-req-card">
+                    <div class="factory-req-header">
+                      <div class="factory-req-title-group">
+                        <div class="factory-req-title-row">
+                          <h3 class="factory-section-heading">Debugging &amp; Failure Investigation</h3>
+                          <span id="factory-debugging-status-badge" class="stage-status-pill status-not-generated">Unavailable</span>
+                        </div>
+                        <span id="factory-debugging-meta" class="factory-meta-text">Requires a saved failed or timed-out test run for the current workspace</span>
+                      </div>
+                      <div class="factory-req-actions">
+                        <button type="button" id="factory-investigate-failure-btn" class="factory-primary-btn" disabled hidden>
+                          Investigate Failure
+                        </button>
+                      </div>
+                    </div>
+
+                    <div id="factory-debugging-stale-banner" class="factory-stale-banner" hidden>
+                      <span class="stale-icon">!</span>
+                      <span id="factory-debugging-stale-text">
+                        Workspace files, design, or requirements changed after this debugging diagnosis or repair proposal was created.
+                      </span>
+                    </div>
+
+                    <div id="factory-debugging-retest-banner" class="debugging-retest-banner" hidden>
+                      <div class="debugging-retest-content">
+                        <strong>Repair Applied — Needs a New Test Run</strong>
+                        <p>
+                          Previous test results are now marked stale. Review and explicitly approve a fresh Stage 4 test run before treating this issue as fixed.
+                        </p>
+                      </div>
+                      <button type="button" id="factory-debugging-retest-btn" class="stage-action-btn">
+                        Go to Stage 4 Execution
+                      </button>
+                    </div>
+
+                    <div id="factory-debugging-locked" class="factory-empty-req">
+                      <p id="factory-debugging-locked-text">Debugging is available only after a non-stale failed or timed-out test run.</p>
+                    </div>
+
+                    <div id="factory-debugging-unlocked" class="coding-workspace-body" hidden>
+                      <!-- Separate Factual Evidence Panel (Saved Test Run Output) -->
+                      <div id="factory-debugging-evidence-panel" class="coding-proposal-panel">
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 class="coding-proposal-heading">Saved Test Output (Observed Facts)</h4>
+                              <span id="debugging-run-status-badge" class="stage-status-pill status-failed">Failed</span>
+                            </div>
+                            <span id="debugging-run-evidence-meta" class="factory-meta-text"></span>
+                          </div>
+                        </div>
+                        <div class="testing-command-meta">
+                          <span>Command: <code id="debugging-run-command-label"></code></span>
+                        </div>
+                        <pre class="viewer-pre testing-output-pre"><code id="debugging-test-output-code"></code></pre>
+                        <div id="debugging-focus-cases-block" class="req-block" hidden>
+                          <h4>Focus Failing Test Cases (Optional)</h4>
+                          <div id="debugging-focus-cases-list" class="debugging-focus-list"></div>
+                        </div>
+                      </div>
+
+                      <!-- AI Diagnosis Panel (Separated Clearly From Raw Output) -->
+                      <div id="factory-debugging-diagnosis-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 id="debugging-diagnosis-heading" class="coding-proposal-heading">Debugging Diagnosis</h4>
+                              <span id="debugging-diagnosis-badge" class="stage-status-pill status-draft">Diagnosis Ready</span>
+                            </div>
+                            <span id="debugging-diagnosis-meta" class="factory-meta-text"></span>
+                          </div>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Problem Summary</h4>
+                          <p id="debugging-problem-summary" class="req-paragraph"></p>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Observed Evidence (From Saved Output &amp; Inspected Files)</h4>
+                          <ul id="debugging-evidence-list" class="req-list"></ul>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Likely Cause Analysis (Hypotheses vs Proven Causes)</h4>
+                          <div id="debugging-hypotheses-list" class="testing-cases-list"></div>
+                        </div>
+
+                        <div class="debugging-links-grid">
+                          <div class="req-block">
+                            <h4>Affected Files</h4>
+                            <ul id="debugging-affected-files" class="req-list coding-mono-list"></ul>
+                          </div>
+                          <div class="req-block">
+                            <h4>Linked Requirements, Tasks &amp; Test Cases</h4>
+                            <ul id="debugging-trace-links" class="req-list"></ul>
+                          </div>
+                        </div>
+
+                        <div id="debugging-context-block" class="req-block" hidden>
+                          <h4>Workspace Files Safely Read</h4>
+                          <ul id="debugging-context-files" class="req-list coding-mono-list"></ul>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Recommended Repair</h4>
+                          <p id="debugging-recommended-repair" class="req-paragraph"></p>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>How to Verify Whether the Repair Worked</h4>
+                          <ol id="debugging-verification-steps" class="testing-case-steps"></ol>
+                        </div>
+
+                        <div id="debugging-confidence-block" class="req-block" hidden>
+                          <h4>Confidence &amp; Uncertainty Notes</h4>
+                          <ul id="debugging-confidence-notes" class="req-list"></ul>
+                        </div>
+                      </div>
+
+                      <!-- Repair Apply Result Report -->
+                      <div id="factory-debugging-apply-report" class="coding-apply-report" hidden>
+                        <div class="coding-report-header">
+                          <strong id="debugging-report-title">Repair Application Report</strong>
+                          <span id="debugging-report-badge" class="stage-status-pill"></span>
+                        </div>
+                        <p id="debugging-report-message" class="coding-report-message"></p>
+                        <div id="debugging-report-lists" class="coding-report-lists"></div>
+                      </div>
+
+                      <!-- Pending Repair Proposal Panel (Review Full Contents Before Approval) -->
+                      <div id="factory-debugging-proposal-panel" class="coding-proposal-panel" hidden>
+                        <div class="coding-proposal-header">
+                          <div class="coding-proposal-title-group">
+                            <div class="factory-req-title-row">
+                              <h4 id="debugging-proposal-heading" class="coding-proposal-heading">Proposed Repair Changes</h4>
+                              <span id="debugging-proposal-status-badge" class="stage-status-pill status-proposal-ready">Awaiting Review</span>
+                            </div>
+                            <span id="debugging-proposal-meta" class="factory-meta-text">Inspect every complete repair file below before cancelling or approving.</span>
+                          </div>
+                          <div class="coding-proposal-actions">
+                            <button type="button" id="factory-cancel-repair-btn" class="modal-btn secondary-btn" disabled>
+                              Cancel Repair
+                            </button>
+                            <button type="button" id="factory-apply-repair-btn" class="factory-approve-btn" disabled>
+                              Approve &amp; Apply Repair
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Repair Summary</h4>
+                          <p id="debugging-proposal-approach" class="req-paragraph"></p>
+                        </div>
+
+                        <div class="req-block">
+                          <h4>Proposed Repair Files (Full Content Preview)</h4>
+                          <div id="debugging-proposal-files-list" class="coding-files-list"></div>
+                        </div>
+
+                        <div id="debugging-proposal-notes-block" class="req-block" hidden>
+                          <h4>Confidence &amp; Reviewer Notes</h4>
+                          <ul id="debugging-proposal-notes" class="req-list"></ul>
                         </div>
                       </div>
                     </div>

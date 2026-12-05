@@ -245,14 +245,18 @@ class FactoryPhase4Tests(unittest.TestCase):
         )
         self.assertEqual(bad_task.status_code, 400)
 
-        # Stage gate checks: testing unlocked (200), debugging still 501
+        # Stage gate checks: testing unlocked (200), debugging requires failure (409), documentation 501
         self.assertEqual(
             self.client.post(f"/factory/projects/{approved_id}/stages/testing").status_code,
             200,
         )
-        debug_gate = self.client.post(f"/factory/projects/{approved_id}/stages/debugging")
-        self.assertEqual(debug_gate.status_code, 501)
-        self.assertIn("not implemented in Phase 4", debug_gate.json()["detail"])
+        self.assertEqual(
+            self.client.post(f"/factory/projects/{approved_id}/stages/debugging").status_code,
+            409,
+        )
+        doc_gate = self.client.post(f"/factory/projects/{approved_id}/stages/documentation")
+        self.assertEqual(doc_gate.status_code, 501)
+        self.assertIn("not implemented in Phase 5", doc_gate.json()["detail"])
 
     def test_testing_agent_safe_context_excludes_secrets_and_never_writes_files(self):
         project_id = self._create_approved_project(apply_task_1=True)
@@ -961,7 +965,7 @@ class FactoryPhase4Tests(unittest.TestCase):
             'id="factory-debugging-stage-card"',
         ]:
             self.assertIn(html_id, html)
-        for forbidden in ("Phase 1", "Phase 2", "Phase 3", "Phase 4"):
+        for forbidden in ("Phase 1", "Phase 2", "Phase 3", "Phase 4", "Phase 5"):
             self.assertNotIn(forbidden, html)
 
         css = self.client.get("/static/styles.css").text
@@ -978,7 +982,7 @@ class FactoryPhase4Tests(unittest.TestCase):
         self.assertIn("/testing/files/apply", js)
         self.assertIn("/testing/run", js)
         self.assertIn("testingRunOutputCode.textContent", js)
-        self.assertIn("Debugging Stage (Not implemented in Phase 4)", js)
+        self.assertIn("Documentation Stage (Not implemented in Phase 5)", js)
 
 
 if __name__ == "__main__":

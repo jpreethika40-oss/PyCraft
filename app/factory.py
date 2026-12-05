@@ -83,6 +83,8 @@ MAX_TEST_CASES = 30
 MAX_TEST_RUN_HISTORY = 15
 TEST_EXECUTION_TIMEOUT_SECONDS = 20
 MAX_TEST_OUTPUT_CHARS = 16000
+MAX_DEBUGGING_HISTORY_ITEMS = 10
+MAX_DEBUG_EVIDENCE_EXCERPT_CHARS = 8000
 EXECUTION_WARNING_NOTICE = (
     "Approving this test run executes the displayed command directly inside your "
     "configured workspace directory (without shell interpretation). Workspace path "
@@ -137,6 +139,14 @@ class TestExecutionBlockedError(Exception):
     """Raised when a test execution request violates preset allowlist, approval, or runner constraints."""
 
     def __init__(self, message: str, status_code: int = 400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class DebuggingBlockedError(Exception):
+    """Raised when Debugging investigation or repair apply violates eligibility or stale rules."""
+
+    def __init__(self, message: str, status_code: int = 409):
         super().__init__(message)
         self.status_code = status_code
 
@@ -1006,16 +1016,245 @@ class RunTestsRequest(BaseModel):
         return _clean_text_value(v, "working_dir", 300, allow_empty=False)
 
 
+class DebuggingHypothesis(BaseModel):
+    """Structured likely-cause candidate explicitly labeled as hypothesis vs proven cause."""
+
+    hypothesis: str = Field(..., description="Possible root cause or failure mechanism.")
+    confidence: Literal["high", "medium", "low"] = Field(default="medium")
+    is_proven: bool = Field(
+        default=False,
+        description="True ONLY if directly proven by test output and inspected code; otherwise False.",
+    )
+    basis: str = Field(..., description="Concrete evidence or gap explaining why this cause is suspected.")
+
+    @field_validator("hypothesis", "basis", mode="before")
+    @classmethod
+    def _validate_hypothesis_text(cls, v: Any, info: Any) -> str:
+        return _clean_text_value(v, f"hypothesis.{info.field_name}", MAX_ITEM_LEN, allow_empty=False)
+
+
+class DebuggingDiagnosisDraft(BaseModel):
+    """Structured diagnosis and optional repair file changes returned by the Phase 5 Debugging Agent."""
+
+    problem_summary: str = Field(..., description="Concise summary of the test failure or timeout.")
+    observed_evidence: List[str] = Field(
+        ..., description="Factual observations copied/grounded from saved test output or workspace files."
+    )
+    likely_cause_hypotheses: List[DebuggingHypothesis] = Field(
+        ..., description="Likely cause(s), explicitly labeled as hypotheses unless directly proven."
+    )
+    affected_files: List[str] = Field(
+        default_factory=list,
+        description="Workspace-relative file path(s) involved in the issue, or [] if inconclusive.",
+    )
+    linked_requirement_refs: List[str] = Field(
+        default_factory=list,
+        description="Approved requirement IDs or statements affected by this failure.",
+    )
+    linked_task_ids: List[str] = Field(
+        default_factory=list,
+        description="Related approved design implementation task IDs (e.g. 'TASK-1').",
+    )
+    linked_test_case_ids: List[str] = Field(
+        default_factory=list,
+        description="Test case IDs (e.g. 'TC-1') from the saved test plan linked to this failure.",
+    )
+    recommended_repair: str = Field(
+        ..., description="Recommended fix or next investigative step if evidence is insufficient."
+    )
+    verification_steps: List[str] = Field(
+        ..., description="How the user can verify whether an applied repair resolved the failure."
+    )
+    confidence_notes: List[str] = Field(
+        default_factory=list,
+        description="Assumptions, missing context, or uncertainty notes needing user review.",
+    )
+    repair_files: List[ProposedFileChange] = Field(
+        default_factory=list,
+        description="Optional proposed file changes with complete proposed contents (never written automatically).",
+    )
+
+    @field_validator("problem_summary", "recommended_repair", mode="before")
+    @classmethod
+    def _validate_diag_text(cls, v: Any, info: Any) -> str:
+        return _clean_text_value(v, info.field_name, MAX_IDEA_LEN, allow_empty=False)
+
+    @field_validator(
+        "observed_evidence",
+        "affected_files",
+        "linked_requirement_refs",
+        "linked_task_ids",
+        "linked_test_case_ids",
+        "verification_steps",
+        "confidence_notes",
+        mode="before",
+    )
+    @classmethod
+    def _validate_diag_lists(cls, v: Any, info: Any) -> List[str]:
+        if v is None:
+            return []
+        return _clean_string_list(v, info.field_name)
+
+    @field_validator("likely_cause_hypotheses", mode="before")
+    @classmethod
+    def _validate_hypotheses(cls, v: Any) -> List[Any]:
+        if not isinstance(v, list) or not v:
+            raise ValueError("Field 'likely_cause_hypotheses' must contain at least one hypothesis.")
+        if len(v) > 15:
+            raise ValueError("Field 'likely_cause_hypotheses' cannot exceed 15 items.")
+        return v
+
+    @field_validator("repair_files", mode="before")
+    @classmethod
+    def _validate_repair_files(cls, v: Any) -> List[Any]:
+        if v is None:
+            return []
+        if not isinstance(v, list):
+            raise ValueError("Field 'repair_files' must be a list.")
+        if len(v) > MAX_CODING_PROPOSAL_FILES:
+            raise ValueError(
+                f"Repair proposal cannot exceed {MAX_CODING_PROPOSAL_FILES} files."
+            )
+        return v
+
+
+class DebuggingDiagnosisRecord(BaseModel):
+    """Persisted Phase 5 debugging diagnosis linked to one exact saved test run."""
+
+    diagnosis_id: str
+    run_id: str
+    plan_id: Optional[str] = None
+    task_id: Optional[str] = None
+    test_status_investigated: Literal["failed", "timed_out"]
+    test_exit_code: Optional[int] = None
+    test_command_display: str = ""
+    test_output_excerpt: str = ""
+    problem_summary: str
+    observed_evidence: List[str] = Field(default_factory=list)
+    likely_cause_hypotheses: List[DebuggingHypothesis] = Field(default_factory=list)
+    affected_files: List[str] = Field(default_factory=list)
+    linked_requirement_refs: List[str] = Field(default_factory=list)
+    linked_task_ids: List[str] = Field(default_factory=list)
+    linked_test_case_ids: List[str] = Field(default_factory=list)
+    recommended_repair: str
+    verification_steps: List[str] = Field(default_factory=list)
+    confidence_notes: List[str] = Field(default_factory=list)
+    context_files_read: List[str] = Field(default_factory=list)
+    created_at: str
+    based_on_requirements_approved_at: Optional[str] = None
+    based_on_design_approved_at: Optional[str] = None
+    workspace_fingerprint: Optional[str] = None
+    stale: bool = False
+    stale_reason: Optional[str] = None
+
+
+class DebuggingRepairProposalRecord(BaseModel):
+    """Persisted Phase 5 repair proposal awaiting explicit user approval before workspace write."""
+
+    proposal_id: str
+    proposal_hash: str
+    diagnosis_id: str
+    run_id: str
+    task_id: Optional[str] = None
+    approach_summary: str
+    files: List[ProposedFileChange]
+    notes: List[str] = Field(default_factory=list)
+    context_files_read: List[str] = Field(default_factory=list)
+    created_at: str
+    updated_at: str
+    based_on_requirements_approved_at: Optional[str] = None
+    based_on_design_approved_at: Optional[str] = None
+    workspace_fingerprint: Optional[str] = None
+    status: Literal[
+        "pending_review", "applied", "partial_failure", "failed", "cancelled", "stale"
+    ] = "pending_review"
+    stale: bool = False
+    stale_reason: Optional[str] = None
+    applied_at: Optional[str] = None
+    applied_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_files: List[str] = Field(default_factory=list)
+
+
+class DebuggingState(BaseModel):
+    """Phase 5 Debugging workflow state stored cleanly inside FactoryProject."""
+
+    role: str = Field(default="Debugging Agent")
+    status: Literal[
+        "unavailable",
+        "ready_to_investigate",
+        "diagnosis_ready",
+        "repair_awaiting_approval",
+        "repair_cancelled",
+        "repair_applied",
+        "partial_failure",
+        "failed",
+        "stale",
+    ] = Field(default="unavailable")
+    current_diagnosis: Optional[DebuggingDiagnosisRecord] = Field(default=None)
+    pending_repair_proposal: Optional[DebuggingRepairProposalRecord] = Field(default=None)
+    history: List[DebuggingDiagnosisRecord] = Field(default_factory=list)
+    applied_repairs_history: List[DebuggingRepairProposalRecord] = Field(default_factory=list)
+    applied_repair_files: List[AppliedFileResult] = Field(default_factory=list)
+    failed_repair_files: List[AppliedFileResult] = Field(default_factory=list)
+    skipped_repair_files: List[str] = Field(default_factory=list)
+    last_error: Optional[str] = Field(default=None)
+    stale: bool = Field(default=False)
+    stale_reason: Optional[str] = None
+
+
+class InvestigateFailureRequest(BaseModel):
+    run_id: Optional[str] = Field(
+        default=None, description="Optional saved TestRunRecord ID to verify against current last_run."
+    )
+    focus_test_case_ids: List[str] = Field(
+        default_factory=list, description="Optional list of failing test case IDs to focus on."
+    )
+
+    @field_validator("run_id", mode="before")
+    @classmethod
+    def _validate_run_id(cls, v: Any) -> Optional[str]:
+        if v is None:
+            return None
+        return _clean_text_value(v, "run_id", 64, allow_empty=False)
+
+    @field_validator("focus_test_case_ids", mode="before")
+    @classmethod
+    def _validate_focus_ids(cls, v: Any) -> List[str]:
+        if v is None:
+            return []
+        return _clean_string_list(v, "focus_test_case_ids")
+
+
+class CancelRepairProposalRequest(BaseModel):
+    proposal_id: Optional[str] = None
+
+
+class ApproveRepairProposalRequest(BaseModel):
+    proposal_id: str = Field(..., description="Exact ID of the pending repair proposal.")
+    approved: bool = Field(default=True)
+    confirmed_overwrite_paths: List[str] = Field(default_factory=list)
+
+    @field_validator("proposal_id", mode="before")
+    @classmethod
+    def _validate_prop_id(cls, v: Any) -> str:
+        return _clean_text_value(v, "proposal_id", 64, allow_empty=False)
+
+
 class FactoryProject(BaseModel):
-    """Complete persisted Factory project record (Phases 1, 2, 3 & 4)."""
+    """Complete persisted Factory project record (Phases 1, 2, 3, 4 & 5)."""
 
     id: str = Field(..., description="Unique safe project identifier.")
     name: str = Field(..., description="Human-readable project name.")
     idea: str = Field(..., description="User's software idea description.")
     created_at: str = Field(..., description="UTC ISO-8601 creation timestamp.")
     updated_at: str = Field(..., description="UTC ISO-8601 last modified timestamp.")
-    current_stage: Literal["requirements", "design", "coding", "testing"] = Field(default="requirements")
-    next_stage: Literal["design", "coding", "testing", "debugging"] = Field(default="design")
+    current_stage: Literal["requirements", "design", "coding", "testing", "debugging"] = Field(
+        default="requirements"
+    )
+    next_stage: Literal["design", "coding", "testing", "debugging", "documentation"] = Field(
+        default="design"
+    )
     next_stage_status: str = Field(default="locked_until_requirements_approved")
     next_stage_note: str = Field(
         default="Approve requirements first to unlock the Design stage."
@@ -1052,6 +1291,10 @@ class FactoryProject(BaseModel):
     testing_role: str = Field(default="Testing Agent")
     testing_state: Optional[TestingState] = Field(default=None)
 
+    # Phase 5: Debugging stage state (defaults keep Phase 1-4 records backwards-compatible)
+    debugging_role: str = Field(default="Debugging Agent")
+    debugging_state: Optional[DebuggingState] = Field(default=None)
+
 
 class FactoryProjectSummary(BaseModel):
     """Lightweight project summary for listing saved Factory projects."""
@@ -1078,6 +1321,8 @@ class FactoryProjectSummary(BaseModel):
     testing_status: str = "plan_needed"
     has_approved_test_plan: bool = False
     last_test_run_status: Optional[str] = None
+    debugging_status: str = "unavailable"
+    has_pending_repair_proposal: bool = False
 
 
 ApplyCodingProposalResponse.model_rebuild()
@@ -1268,7 +1513,123 @@ def _load_project_from_file(path: Path) -> FactoryProject:
         project.next_stage_note = (
             "Design approved! Select an implementation task below to prepare a coding proposal."
         )
+    elif (
+        project.next_stage == "debugging"
+        and project.next_stage_status == "not_implemented_in_phase_4"
+    ):
+        eligible, elig_reason = _check_debugging_eligibility(project)
+        if eligible:
+            project.next_stage_status = "ready"
+            project.next_stage_note = (
+                "An unsuccessful test run is ready for investigation in Stage 5 (Debugging)."
+            )
+        else:
+            project.next_stage_status = "blocked_until_failed_test_run"
+            project.next_stage_note = elig_reason
     return project
+
+
+def _check_debugging_eligibility(project: FactoryProject) -> tuple[bool, str]:
+    """
+    Determine whether the project has an eligible, non-stale failed or timed_out test run
+    under current approved requirements and design.
+    """
+    if not project.requirements_approved or project.requirements_status != "approved":
+        return False, "Requirements must be approved before investigating failures."
+    if (
+        not project.design_approved
+        or project.design_status != "approved"
+        or project.design_stale
+        or project.design is None
+    ):
+        return False, "Design must be approved and non-stale before investigating failures."
+
+    ts = project.testing_state
+    if ts is None or ts.last_run is None:
+        return False, "No saved test run exists yet. Run an approved test suite first."
+
+    last_run = ts.last_run
+    if last_run.stale or ts.stale:
+        raw_reason = (
+            last_run.stale_reason
+            or ts.stale_reason
+            or "Source or test files changed after this test run."
+        )
+        if "stale" not in raw_reason.lower():
+            return (
+                False,
+                f"The latest test result is stale: {raw_reason} Run tests again before debugging.",
+            )
+        return False, raw_reason
+
+    if last_run.status == "passed":
+        return False, "The latest test run passed cleanly. Debugging is available only for failed or timed-out runs."
+    if last_run.status == "not_run":
+        return (
+            False,
+            "The latest test run executed 0 tests ('not_run'). Save automated tests and run them before investigating failures.",
+        )
+    if last_run.status not in ("failed", "timed_out"):
+        return False, f"Test status '{last_run.status}' is not eligible for debugging."
+
+    plan = ts.current_plan
+    if (
+        plan is not None
+        and (
+            plan.based_on_requirements_approved_at != project.approved_at
+            or plan.based_on_design_approved_at != project.design_approved_at
+        )
+    ):
+        return False, "Requirements or design changed after this test plan/run. Regenerate and re-run tests first."
+
+    return True, f"Test run '{last_run.run_id}' ({last_run.status}) is ready to investigate."
+
+
+def _compute_debugging_effective_status(project: FactoryProject) -> str:
+    """Compute accurate Phase 5 Debugging status from persisted records and live eligibility."""
+    ds = project.debugging_state
+    eligible, _ = _check_debugging_eligibility(project)
+
+    if ds is None:
+        return "ready_to_investigate" if eligible else "unavailable"
+
+    if ds.stale:
+        return "stale"
+
+    pending = ds.pending_repair_proposal
+    if pending is not None:
+        if pending.stale or pending.status == "stale":
+            return "stale"
+        if pending.status == "pending_review":
+            return "repair_awaiting_approval"
+        if pending.status == "partial_failure":
+            return "partial_failure"
+        if pending.status == "failed":
+            return "failed"
+
+    if ds.status == "repair_applied":
+        ts = project.testing_state
+        if ts is not None and ts.last_run is not None and not ts.last_run.stale:
+            if ts.last_run.status in ("failed", "timed_out") and eligible:
+                return "ready_to_investigate"
+            return "unavailable"
+        return "repair_applied"
+
+    if ds.status == "repair_cancelled":
+        if eligible:
+            return "repair_cancelled"
+        return "unavailable"
+
+    if ds.current_diagnosis is not None and not ds.current_diagnosis.stale:
+        ts = project.testing_state
+        if ts is not None and ts.last_run is not None:
+            if ts.last_run.run_id == ds.current_diagnosis.run_id and not ts.last_run.stale and eligible:
+                return "diagnosis_ready"
+            if eligible:
+                return "ready_to_investigate"
+        return "unavailable"
+
+    return "ready_to_investigate" if eligible else "unavailable"
 
 
 def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
@@ -1311,6 +1672,13 @@ def to_project_summary(project: FactoryProject) -> FactoryProjectSummary:
             project.testing_state.last_run.status
             if project.testing_state and project.testing_state.last_run
             else None
+        ),
+        debugging_status=_compute_debugging_effective_status(project),
+        has_pending_repair_proposal=bool(
+            project.debugging_state
+            and project.debugging_state.pending_repair_proposal
+            and project.debugging_state.pending_repair_proposal.status == "pending_review"
+            and not project.debugging_state.pending_repair_proposal.stale
         ),
     )
 
@@ -1391,6 +1759,7 @@ def _refresh_live_testing_staleness(
             stale_files=True,
             stale_run=True,
         )
+        _mark_debugging_stale_if_present(project, reason)
         changed = True
     elif (
         ts.last_run is not None
@@ -1401,12 +1770,86 @@ def _refresh_live_testing_staleness(
         reason = "Workspace files or tests changed after this test run completed."
         ts.last_run.stale = True
         ts.last_run.stale_reason = reason
-        ts.stale = True
-        ts.stale_reason = reason
-        ts.status = "stale"
+        ts.status = _derive_testing_state_status(ts)  # type: ignore[assignment]
+        if (
+            project.debugging_state is not None
+            and project.debugging_state.status != "repair_applied"
+        ):
+            _mark_debugging_stale_if_present(project, reason)
         project.updated_at = now
         changed = True
 
+    return changed
+
+
+def _mark_debugging_stale_if_present(project: FactoryProject, reason: str) -> bool:
+    """Mark active Phase 5 diagnosis and any unapplied repair proposal stale."""
+    ds = project.debugging_state
+    if ds is None:
+        return False
+
+    now = _utc_now_iso()
+    marked = False
+
+    if ds.current_diagnosis is not None and not ds.current_diagnosis.stale:
+        ds.current_diagnosis.stale = True
+        ds.current_diagnosis.stale_reason = reason
+        marked = True
+
+    if (
+        ds.pending_repair_proposal is not None
+        and ds.pending_repair_proposal.status not in ("applied", "cancelled")
+        and not ds.pending_repair_proposal.stale
+    ):
+        ds.pending_repair_proposal.stale = True
+        ds.pending_repair_proposal.status = "stale"
+        ds.pending_repair_proposal.stale_reason = reason
+        ds.pending_repair_proposal.updated_at = now
+        marked = True
+
+    if ds.status in ("diagnosis_ready", "repair_awaiting_approval", "repair_cancelled", "ready_to_investigate"):
+        if marked or ds.pending_repair_proposal is not None or ds.current_diagnosis is not None:
+            ds.stale = True
+            ds.stale_reason = reason
+            ds.status = "stale"
+            marked = True
+
+    return marked
+
+
+def _refresh_live_debugging_staleness(
+    project: FactoryProject,
+    workspace_root: Optional[Path] = None,
+) -> bool:
+    """Ensure Phase 5 debugging status stays aligned with upstream approvals and workspace files."""
+    ds = project.debugging_state
+    if ds is None:
+        return False
+
+    changed = False
+    pending = ds.pending_repair_proposal
+
+    if (
+        pending is not None
+        and pending.status == "pending_review"
+        and not pending.stale
+        and pending.workspace_fingerprint is not None
+    ):
+        try:
+            all_fp, _ = compute_workspace_fingerprints(workspace_root)
+            if pending.workspace_fingerprint != all_fp:
+                _mark_debugging_stale_if_present(
+                    project,
+                    "Workspace files changed after this repair proposal was prepared. Re-run tests and regenerate debugging diagnosis.",
+                )
+                return True
+        except Exception:
+            pass
+
+    new_status = _compute_debugging_effective_status(project)
+    if ds.status != new_status:
+        ds.status = new_status  # type: ignore[assignment]
+        changed = True
     return changed
 
 
@@ -1421,7 +1864,9 @@ def list_projects(factory_root: Optional[Path] = None) -> List[FactoryProjectSum
                 continue
             try:
                 proj = _load_project_from_file(entry)
-                if _refresh_live_testing_staleness(proj):
+                changed_t = _refresh_live_testing_staleness(proj)
+                changed_d = _refresh_live_debugging_staleness(proj)
+                if changed_t or changed_d:
                     _write_project_atomic(proj, factory_root)
                 summaries.append(to_project_summary(proj))
             except Exception as exc:
@@ -1446,7 +1891,9 @@ def get_project(
             proj = _load_project_from_file(target)
         except (json.JSONDecodeError, ValidationError, ValueError) as exc:
             raise ValueError(f"Stored data for project '{project_id}' is corrupted or invalid.") from exc
-        if _refresh_live_testing_staleness(proj, workspace_root=workspace_root):
+        changed_t = _refresh_live_testing_staleness(proj, workspace_root=workspace_root)
+        changed_d = _refresh_live_debugging_staleness(proj, workspace_root=workspace_root)
+        if changed_t or changed_d:
             _write_project_atomic(proj, factory_root)
         return proj
 
@@ -1492,6 +1939,8 @@ def _mark_testing_stale_if_present(
         ts.stale = True
         ts.stale_reason = reason
         ts.status = "stale"
+
+    _mark_debugging_stale_if_present(project, reason)
 
 
 def _mark_coding_stale_if_present(project: FactoryProject, reason: str) -> None:
@@ -1907,11 +2356,12 @@ def check_next_stage_access(
     factory_root: Optional[Path] = None,
 ) -> StageAccessResponse:
     """
-    Enforce the Phase 4 stage gates:
+    Enforce the Phase 5 stage gates:
     - 'design' requires approved requirements (returns StageAccessResponse when unlocked).
     - 'coding' and 'testing' require approved requirements and a current approved design (HTTP 409 otherwise).
-    - Later stages ('debugging', 'documentation') require approved requirements
-      and design (HTTP 409 otherwise) and remain unimplemented in Phase 4 (HTTP 501).
+    - 'debugging' requires approved requirements, current approved design, and either an eligible
+      failed/timed_out non-stale test run OR an active post-repair debugging record.
+    - 'documentation' remains unimplemented in Phase 5 (HTTP 501).
     """
     clean_stage = stage_name.strip().lower()
     allowed_later_stages = {"design", "coding", "testing", "debugging", "documentation"}
@@ -1949,8 +2399,30 @@ def check_next_stage_access(
             message=f"{clean_stage.title()} stage is unlocked and available.",
         )
 
+    if clean_stage == "debugging":
+        eligible, elig_reason = _check_debugging_eligibility(project)
+        has_active = bool(
+            project.debugging_state
+            and project.debugging_state.status
+            in (
+                "ready_to_investigate",
+                "diagnosis_ready",
+                "repair_awaiting_approval",
+                "repair_cancelled",
+                "repair_applied",
+            )
+        )
+        if not eligible and not has_active:
+            raise DebuggingBlockedError(elig_reason, status_code=409)
+        return StageAccessResponse(
+            status="ok",
+            stage="debugging",
+            allowed=True,
+            message=elig_reason if eligible else "Debugging stage has an active record.",
+        )
+
     raise StageNotImplementedError(
-        f"The '{clean_stage.title()}' stage is planned next and is not implemented in Phase 4."
+        f"The '{clean_stage.title()}' stage is planned next and is not implemented in Phase 5."
     )
 
 
@@ -2287,86 +2759,6 @@ def _map_workspace_write_error_status(exc: Exception) -> int:
         return 400
     return 500
 
-
-def apply_coding_proposal(
-    project_id: str,
-    proposal_id: str,
-    approved: bool = True,
-    confirmed_overwrite_paths: Optional[List[str]] = None,
-    factory_root: Optional[Path] = None,
-    workspace_root: Optional[Path] = None,
-) -> ApplyCodingProposalResponse:
-    """
-    Explicitly approve and apply the exact displayed coding proposal to the configured workspace.
-
-    Safeguards:
-    - Requires approved=True and matching exact proposal_id.
-    - Blocks unless requirements and design are approved and current (non-stale).
-    - Blocks stale, cancelled, or already-applied proposals (HTTP 409).
-    - Revalidates every path and size constraint using app.workspace safeguards.
-    - Respects existing-file overwrite confirmation rules: unless an existing file path
-      was explicitly listed in confirmed_overwrite_paths, rejects with 409 Conflict
-      before touching workspace files.
-    - Accurately records partial vs total apply failures without marking the task complete.
-    """
-    if not approved:
-        raise ValueError(
-            "Explicit approval (approved=true) is required before applying proposed changes."
-        )
-
-    clean_proposal_id = _clean_text_value(proposal_id, "proposal_id", 64, allow_empty=False)
-    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
-
-    confirmed_overwrite_set: set[str] = set()
-    for raw_confirm_path in (confirmed_overwrite_paths or []):
-        clean_confirmed = validate_coding_file_path(raw_confirm_path, workspace_root=ws_root)
-        confirmed_overwrite_set.add(clean_confirmed)
-
-    with _STORAGE_LOCK:
-        target = _resolve_project_file(project_id, factory_root)
-        if not target.exists():
-            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
-        project = _load_project_from_file(target)
-
-        pending = project.pending_coding_proposal
-        if pending is None:
-            raise ValueError("There is no pending coding proposal to apply.")
-
-        if pending.proposal_id != clean_proposal_id:
-            raise CodingProposalStaleError(
-                "This proposal no longer matches the active pending proposal. Please refresh before approving."
-            )
-
-        _require_approved_design_and_task(project, pending.task_id)
-
-        if pending.stale or pending.status == "stale":
-            raise CodingProposalStaleError(
-                pending.stale_reason
-                or "This coding proposal is stale because upstream requirements or design changed. Generate a new proposal instead."
-            )
-
-        if pending.status in ("applied", "cancelled"):
-            raise CodingProposalStaleError(
-                f"This coding proposal has already been {pending.status}."
-            )
-
-        if (
-            pending.based_on_requirements_approved_at != project.approved_at
-            or pending.based_on_design_approved_at != project.design_approved_at
-        ):
-            now = _utc_now_iso()
-            pending.stale = True
-            pending.status = "stale"
-            pending.stale_reason = (
-                "Requirements or design approval changed after this proposal was generated."
-            )
-            pending.updated_at = now
-            if pending.task_id in project.coding_task_states:
-                project.coding_task_states[pending.task_id].status = "stale"
-                project.coding_task_states[pending.task_id].stale_reason = pending.stale_reason
-            _refresh_overall_coding_status(project)
-            _write_project_atomic(project, factory_root)
-            raise CodingProposalStaleError(pending.stale_reason)
 
 def _execute_workspace_file_writes(
     files: List[ProposedFileChange],
@@ -3670,11 +4062,15 @@ def save_generated_testing_plan(
         )
         ts.status = _derive_testing_state_status(ts)  # type: ignore[assignment]
         project.testing_state = ts
+        _mark_debugging_stale_if_present(
+            project,
+            "A new test plan was generated after earlier debugging results.",
+        )
         project.current_stage = "testing"
         project.next_stage = "debugging"
-        project.next_stage_status = "not_implemented_in_phase_4"
+        project.next_stage_status = "blocked_until_failed_test_run"
         project.next_stage_note = (
-            "Test plan generated for review. Debugging is planned next and is not implemented in Phase 4."
+            "Test plan generated for review. Debugging unlocks after a failed or timed-out test run."
         )
         project.updated_at = now
         _write_project_atomic(project, factory_root)
@@ -3743,9 +4139,9 @@ def approve_testing_plan(
         ts.status = _derive_testing_state_status(ts)  # type: ignore[assignment]
         project.current_stage = "testing"
         project.next_stage = "debugging"
-        project.next_stage_status = "not_implemented_in_phase_4"
+        project.next_stage_status = "blocked_until_failed_test_run"
         project.next_stage_note = (
-            "Test plan approved! Save any proposed test files or approve a test run below. Debugging is not implemented in Phase 4."
+            "Test plan approved! Save any proposed test files or approve a test run below. Debugging unlocks if a run fails or times out."
         )
         project.updated_at = now
         _write_project_atomic(project, factory_root)
@@ -4155,11 +4551,58 @@ async def run_approved_test_suite(
         project.testing_state.stale_reason = None
         project.testing_state.status = run_status
         project.current_stage = "testing"
-        project.next_stage = "debugging"
-        project.next_stage_status = "not_implemented_in_phase_4"
-        project.next_stage_note = (
-            f"Last test run: {run_status}. Debugging stage (Phase 5) is not implemented in Phase 4."
-        )
+
+        if run_status in ("failed", "timed_out"):
+            project.next_stage = "debugging"
+            project.next_stage_status = "ready"
+            project.next_stage_note = (
+                f"Test run '{run_record.run_id}' {run_status}. Stage 5 (Debugging) is unlocked to investigate the failure."
+            )
+            if project.debugging_state is None:
+                project.debugging_state = DebuggingState(status="ready_to_investigate")
+            else:
+                if (
+                    project.debugging_state.pending_repair_proposal is not None
+                    and project.debugging_state.pending_repair_proposal.status == "pending_review"
+                ):
+                    project.debugging_state.pending_repair_proposal.stale = True
+                    project.debugging_state.pending_repair_proposal.status = "stale"
+                    project.debugging_state.pending_repair_proposal.stale_reason = (
+                        "A newer test run completed after this repair proposal was created."
+                    )
+                project.debugging_state.stale = False
+                project.debugging_state.stale_reason = None
+                project.debugging_state.status = "ready_to_investigate"
+        elif run_status == "passed":
+            project.next_stage = "documentation"
+            project.next_stage_status = "not_implemented_in_phase_5"
+            project.next_stage_note = (
+                "Approved tests passed cleanly! Documentation is the next planned stage and is not implemented in Phase 5."
+            )
+            if project.debugging_state is not None:
+                if (
+                    project.debugging_state.pending_repair_proposal is not None
+                    and project.debugging_state.pending_repair_proposal.status == "pending_review"
+                ):
+                    project.debugging_state.pending_repair_proposal.stale = True
+                    project.debugging_state.pending_repair_proposal.status = "stale"
+                    project.debugging_state.pending_repair_proposal.stale_reason = (
+                        "Tests passed on a newer test run."
+                    )
+                project.debugging_state.stale = False
+                project.debugging_state.stale_reason = None
+                project.debugging_state.status = "unavailable"
+        else:
+            project.next_stage = "debugging"
+            project.next_stage_status = "blocked_until_failed_test_run"
+            project.next_stage_note = (
+                "Zero tests ran ('not_run'). Save and run automated tests before investigating failures."
+            )
+            if project.debugging_state is not None:
+                project.debugging_state.stale = False
+                project.debugging_state.stale_reason = None
+                project.debugging_state.status = "unavailable"
+
         project.updated_at = finished_at
         _write_project_atomic(project, factory_root)
         return project
@@ -4176,7 +4619,7 @@ TESTING_AGENT_SYSTEM_INSTRUCTION = (
     "2. Make every test case explicitly traceable via `requirement_or_task_ref` (naming the requirement and/or task ID covered).\n"
     "3. NEVER invent fake test results, NEVER claim tests already ran, and NEVER output arbitrary shell commands to execute.\n"
     "4. Automated test file proposals (`proposed_test_files`, max 8 files, max 100 KB/file, using `change_type` 'create' or 'update'):\n"
-    "   - For Python codebeats/modules: propose complete standard-library `unittest` files using paths like `tests/test_<feature>.py`.\n"
+    "   - For Python codebases/modules: propose complete standard-library `unittest` files using paths like `tests/test_<feature>.py`.\n"
     "   - For HTML/CSS/JS web apps with `<script>` logic or `.js`/`.mjs` files (when Node.js `node --test` is listed as available): in addition to manual browser checks, propose zero-dependency Node test files like `tests/test_<feature>.test.mjs` using ONLY built-in `node:test`, `node:assert/strict`, `node:fs`, and `node:vm` (never npm packages like jsdom/playwright/jest) to verify HTML markup/required element IDs, script syntax (`new vm.Script(...)`), and pure JS/storage helpers (providing lightweight plain-object `localStorage` mocks when needed).\n"
     "   - If Node is not listed or only static HTML verification applies without JS logic, you may propose `tests/test_<feature>.py` using `unittest` + `html.parser` to check HTML structure, or `[]` if only manual browser visual checks apply.\n"
     "5. Do NOT trigger automatic code repairs or suggest modifying source files silently.\n"
@@ -4281,4 +4724,763 @@ async def generate_testing_plan_draft(
         prompt=prompt,
         response_schema=TestingPlanDraft,
         parser_fn=parse_and_validate_testing_output,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: Debugging Agent Specialist Role & Reviewable Repair Proposals
+# ---------------------------------------------------------------------------
+
+def _extract_paths_from_test_output(output_text: str, all_files: List[str]) -> set[str]:
+    """Identify workspace-relative files mentioned inside captured test stdout/stderr."""
+    if not output_text or not all_files:
+        return set()
+    normalized_output = output_text.replace("\\", "/")
+    matched: set[str] = set()
+    for rel_path in all_files:
+        norm_rel = rel_path.replace("\\", "/")
+        base_name = norm_rel.rsplit("/", 1)[-1]
+        if norm_rel in normalized_output or (len(base_name) >= 4 and base_name in normalized_output):
+            matched.add(rel_path)
+    return matched
+
+
+def gather_debugging_context(
+    project: FactoryProject,
+    plan: Optional[TestPlanRecord],
+    last_run: TestRunRecord,
+    workspace_root: Optional[Path] = None,
+) -> tuple[List[str], Dict[str, str]]:
+    """
+    Safely read relevant workspace files for Debugging investigation via app.workspace.
+    Prioritizes files cited in saved test output, coding changes, and saved test files.
+    Never reads hidden, excluded, sensitive, binary, oversized, or escaping files.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    all_files = list_workspace_files(workspace_root=ws_root)
+    if not all_files:
+        return [], {}
+
+    combined_output = f"{last_run.stdout}\n{last_run.stderr}"
+    output_cited = _extract_paths_from_test_output(combined_output, all_files)
+
+    task_files: set[str] = set()
+    target_task_id = last_run.task_id or (plan.task_id if plan else None)
+    for tid, state in project.coding_task_states.items():
+        if target_task_id and tid == target_task_id:
+            task_files.update(state.files_changed)
+    all_coding_files: set[str] = set()
+    for state in project.coding_task_states.values():
+        all_coding_files.update(state.files_changed)
+
+    applied_tests: set[str] = set()
+    if project.testing_state is not None:
+        for res in project.testing_state.applied_test_files:
+            applied_tests.add(res.path)
+
+    keywords = {
+        tok
+        for tok in re.findall(r"[a-zA-Z0-9_]{3,}", combined_output.lower())
+    }
+
+    def _score_debug_path(rel_path: str) -> tuple[int, str]:
+        score = 0
+        if rel_path in output_cited:
+            score += 10
+        if rel_path in task_files:
+            score += 6
+        if rel_path in all_coding_files:
+            score += 4
+        if rel_path in applied_tests or _is_test_file_path(rel_path):
+            score += 3
+        path_tokens = set(re.findall(r"[a-zA-Z0-9_]{3,}", rel_path.lower()))
+        score += len(path_tokens & keywords)
+        return (-score, rel_path)
+
+    ranked = sorted(all_files, key=_score_debug_path)
+    read_contents: Dict[str, str] = {}
+    cumulative_bytes = 0
+
+    for rel_path in ranked:
+        if len(read_contents) >= MAX_CODING_CONTEXT_FILES:
+            break
+        try:
+            clean_rel, text_content, file_size = read_workspace_file(
+                rel_path,
+                workspace_root=ws_root,
+            )
+        except Exception as exc:
+            logger.debug(f"Skipping unreadable workspace file '{rel_path}' during debugging: {exc}")
+            continue
+
+        if cumulative_bytes + file_size > MAX_CODING_CONTEXT_BYTES:
+            if not read_contents:
+                snippet = text_content.encode("utf-8")[:MAX_CODING_CONTEXT_BYTES].decode(
+                    "utf-8", errors="ignore"
+                )
+                read_contents[clean_rel] = snippet + "\n... [truncated for context budget]"
+            break
+
+        read_contents[clean_rel] = text_content
+        cumulative_bytes += file_size
+
+    return all_files, read_contents
+
+
+def prepare_debugging_context(
+    project_id: str,
+    run_id: Optional[str] = None,
+    focus_test_case_ids: Optional[List[str]] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> tuple[
+    FactoryProject,
+    Optional[TestPlanRecord],
+    TestRunRecord,
+    Optional[ImplementationTask],
+    List[str],
+    Dict[str, str],
+    List[str],
+]:
+    """
+    Enforce strict Phase 5 eligibility (approved req/design + non-stale failed/timed_out run)
+    and gather read-only workspace context without touching files or executing tests.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    project = get_project(project_id, factory_root=factory_root, workspace_root=ws_root)
+
+    eligible, reason = _check_debugging_eligibility(project)
+    if not eligible:
+        raise DebuggingBlockedError(reason, status_code=409)
+
+    ts = project.testing_state
+    assert ts is not None and ts.last_run is not None
+    last_run = ts.last_run
+
+    if run_id is not None and run_id != last_run.run_id:
+        raise DebuggingBlockedError(
+            "Requested test run ID does not match the current eligible test run.",
+            status_code=409,
+        )
+
+    plan = ts.current_plan
+    related_task: Optional[ImplementationTask] = None
+    target_task_id = last_run.task_id or (plan.task_id if plan else None)
+    if project.design is not None and target_task_id:
+        for task in project.design.implementation_tasks:
+            if task.id == target_task_id:
+                related_task = task
+                break
+
+    clean_focus_ids: List[str] = []
+    if focus_test_case_ids and plan is not None:
+        valid_tc_ids = {tc.id for tc in plan.test_cases}
+        for tc_id in focus_test_case_ids:
+            clean_id = _clean_text_value(tc_id, "focus_test_case_ids", MAX_TASK_ID_LEN, allow_empty=False)
+            if clean_id not in valid_tc_ids:
+                raise ValueError(
+                    f"Selected test case '{clean_id}' does not belong to the saved test plan."
+                )
+            if clean_id not in clean_focus_ids:
+                clean_focus_ids.append(clean_id)
+
+    all_files, context_files = gather_debugging_context(
+        project=project,
+        plan=plan,
+        last_run=last_run,
+        workspace_root=ws_root,
+    )
+    return project, plan, last_run, related_task, all_files, context_files, clean_focus_ids
+
+
+def validate_debugging_draft_completeness(
+    draft: DebuggingDiagnosisDraft,
+    workspace_root: Optional[Path] = None,
+) -> DebuggingDiagnosisDraft:
+    """Validate structured Debugging diagnosis fields and all referenced/proposed paths."""
+    if not draft.problem_summary.strip():
+        raise FactoryOutputError("Debugging Agent output missing 'problem_summary'.")
+    if not draft.observed_evidence:
+        raise FactoryOutputError("Debugging Agent output must include at least one observed evidence item.")
+    if not draft.likely_cause_hypotheses:
+        raise FactoryOutputError("Debugging Agent output must include at least one likely-cause hypothesis.")
+    if not draft.recommended_repair.strip():
+        raise FactoryOutputError("Debugging Agent output missing 'recommended_repair'.")
+    if not draft.verification_steps:
+        raise FactoryOutputError("Debugging Agent output must include at least one verification step.")
+
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    validated_affected: List[str] = []
+    for raw_path in draft.affected_files:
+        try:
+            clean_path = validate_coding_file_path(raw_path, workspace_root=ws_root)
+            if clean_path not in validated_affected:
+                validated_affected.append(clean_path)
+        except Exception as exc:
+            raise FactoryOutputError(
+                f"Debugging Agent referenced unsafe or invalid affected file path '{raw_path}': {exc}"
+            ) from exc
+    draft.affected_files = validated_affected
+
+    if draft.repair_files:
+        seen_paths: set[str] = set()
+        total_bytes = 0
+        for item in draft.repair_files:
+            try:
+                clean_rel = validate_coding_file_path(item.path, workspace_root=ws_root)
+            except Exception as exc:
+                raise FactoryOutputError(
+                    f"Debugging Agent proposed an unsafe repair file path '{item.path}': {exc}"
+                ) from exc
+            if clean_rel in seen_paths:
+                raise FactoryOutputError(
+                    f"Debugging Agent proposed duplicate repair file path '{clean_rel}'."
+                )
+            seen_paths.add(clean_rel)
+            item.path = clean_rel
+            size_bytes = len(item.content.encode("utf-8"))
+            if size_bytes > MAX_PROPOSAL_FILE_BYTES:
+                raise FactoryOutputError(
+                    f"Proposed repair file '{clean_rel}' exceeds the 100 KB per-file size limit."
+                )
+            total_bytes += size_bytes
+
+        if total_bytes > MAX_PROPOSAL_TOTAL_BYTES:
+            raise FactoryOutputError(
+                f"Total size of proposed repair files ({total_bytes} bytes) exceeds maximum limit."
+            )
+
+    return draft
+
+
+def save_generated_debugging_diagnosis(
+    project_id: str,
+    run_id: str,
+    draft: DebuggingDiagnosisDraft,
+    context_files_read: List[str],
+    expected_requirements_approved_at: Optional[str] = None,
+    expected_design_approved_at: Optional[str] = None,
+    expected_workspace_fingerprint: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> FactoryProject:
+    """
+    Persist validated Debugging diagnosis and optional pending repair proposal inside
+    project metadata WITHOUT touching workspace files or running any tests.
+    """
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+    validated = validate_debugging_draft_completeness(draft, workspace_root=ws_root)
+    all_fp, _ = compute_workspace_fingerprints(ws_root)
+
+    if expected_workspace_fingerprint is not None and all_fp != expected_workspace_fingerprint:
+        raise DebuggingBlockedError(
+            "Workspace files changed while the Debugging Agent was investigating. Re-run tests via Stage 4 before investigating.",
+            status_code=409,
+        )
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        _refresh_live_testing_staleness(project, workspace_root=ws_root)
+        eligible, elig_reason = _check_debugging_eligibility(project)
+        if not eligible:
+            raise DebuggingBlockedError(elig_reason, status_code=409)
+
+        if (
+            expected_requirements_approved_at != project.approved_at
+            or expected_design_approved_at != project.design_approved_at
+        ):
+            raise DebuggingBlockedError(
+                "Requirements or design changed while Debugging investigation was running.",
+                status_code=409,
+            )
+
+        ts = project.testing_state
+        assert ts is not None and ts.last_run is not None
+        last_run = ts.last_run
+        if last_run.run_id != run_id:
+            raise DebuggingBlockedError(
+                "A different test run became active while Debugging investigation was running.",
+                status_code=409,
+            )
+
+        raw_combined = f"{last_run.stdout}\n{last_run.stderr}".strip()
+        if len(raw_combined) > MAX_DEBUG_EVIDENCE_EXCERPT_CHARS:
+            excerpt = raw_combined[:MAX_DEBUG_EVIDENCE_EXCERPT_CHARS] + "\n... [excerpt truncated]"
+        else:
+            excerpt = raw_combined or last_run.detail
+
+        now = _utc_now_iso()
+        diag_id = f"diag_{uuid.uuid4().hex[:12]}"
+        diag_record = DebuggingDiagnosisRecord(
+            diagnosis_id=diag_id,
+            run_id=last_run.run_id,
+            plan_id=last_run.plan_id,
+            task_id=last_run.task_id,
+            test_status_investigated=last_run.status,  # type: ignore[arg-type]
+            test_exit_code=last_run.exit_code,
+            test_command_display=last_run.command_display,
+            test_output_excerpt=excerpt,
+            problem_summary=validated.problem_summary,
+            observed_evidence=validated.observed_evidence,
+            likely_cause_hypotheses=validated.likely_cause_hypotheses,
+            affected_files=validated.affected_files,
+            linked_requirement_refs=validated.linked_requirement_refs,
+            linked_task_ids=validated.linked_task_ids,
+            linked_test_case_ids=validated.linked_test_case_ids,
+            recommended_repair=validated.recommended_repair,
+            verification_steps=validated.verification_steps,
+            confidence_notes=validated.confidence_notes,
+            context_files_read=list(context_files_read),
+            created_at=now,
+            based_on_requirements_approved_at=project.approved_at,
+            based_on_design_approved_at=project.design_approved_at,
+            workspace_fingerprint=all_fp,
+            stale=False,
+            stale_reason=None,
+        )
+
+        pending_repair: Optional[DebuggingRepairProposalRecord] = None
+        if validated.repair_files:
+            task_ref = last_run.task_id or (validated.linked_task_ids[0] if validated.linked_task_ids else "DEBUG")
+            prop_hash = _compute_proposal_hash(task_ref, validated.repair_files)
+            pending_repair = DebuggingRepairProposalRecord(
+                proposal_id=f"rep_{uuid.uuid4().hex[:12]}",
+                proposal_hash=prop_hash,
+                diagnosis_id=diag_id,
+                run_id=last_run.run_id,
+                task_id=last_run.task_id,
+                approach_summary=validated.recommended_repair,
+                files=validated.repair_files,
+                notes=validated.confidence_notes,
+                context_files_read=list(context_files_read),
+                created_at=now,
+                updated_at=now,
+                based_on_requirements_approved_at=project.approved_at,
+                based_on_design_approved_at=project.design_approved_at,
+                workspace_fingerprint=all_fp,
+                status="pending_review",
+                stale=False,
+                stale_reason=None,
+            )
+
+        existing_ds = project.debugging_state or DebuggingState()
+        new_history = (existing_ds.history + [diag_record])[-MAX_DEBUGGING_HISTORY_ITEMS:]
+        new_status: Literal[
+            "diagnosis_ready",
+            "repair_awaiting_approval",
+        ] = "repair_awaiting_approval" if pending_repair is not None else "diagnosis_ready"
+
+        project.debugging_state = DebuggingState(
+            role="Debugging Agent",
+            status=new_status,
+            current_diagnosis=diag_record,
+            pending_repair_proposal=pending_repair,
+            history=new_history,
+            applied_repairs_history=existing_ds.applied_repairs_history,
+            applied_repair_files=[],
+            failed_repair_files=[],
+            skipped_repair_files=[],
+            last_error=None,
+            stale=False,
+            stale_reason=None,
+        )
+        project.current_stage = "debugging"
+        project.next_stage = "documentation"
+        project.next_stage_status = "not_implemented_in_phase_5"
+        project.next_stage_note = (
+            "Repair proposal awaiting review. Inspect all changes before approving."
+            if pending_repair is not None
+            else "Diagnosis saved cleanly. Documentation stage is planned next and not implemented in Phase 5."
+        )
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def cancel_repair_proposal(
+    project_id: str,
+    proposal_id: Optional[str] = None,
+    factory_root: Optional[Path] = None,
+) -> FactoryProject:
+    """Cancel the current pending repair proposal without altering any workspace files."""
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        ds = project.debugging_state
+        if ds is None or ds.pending_repair_proposal is None:
+            raise ValueError("There is no pending repair proposal to cancel.")
+
+        pending = ds.pending_repair_proposal
+        if proposal_id is not None and pending.proposal_id != proposal_id:
+            raise DebuggingBlockedError(
+                "Proposal ID does not match the active pending repair proposal.",
+                status_code=409,
+            )
+        if pending.status == "applied":
+            raise DebuggingBlockedError(
+                "Cannot cancel a repair proposal that has already been applied.",
+                status_code=409,
+            )
+
+        now = _utc_now_iso()
+        pending.status = "cancelled"
+        pending.updated_at = now
+        ds.status = "repair_cancelled"
+        project.current_stage = "debugging"
+        project.next_stage_note = "Repair proposal cancelled cleanly. No workspace files were modified."
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+        return project
+
+
+def apply_repair_proposal(
+    project_id: str,
+    proposal_id: str,
+    approved: bool = True,
+    confirmed_overwrite_paths: Optional[List[str]] = None,
+    factory_root: Optional[Path] = None,
+    workspace_root: Optional[Path] = None,
+) -> ApplyCodingProposalResponse:
+    """
+    Explicitly approve and apply the exact displayed repair proposal to the workspace.
+    Reuses app.workspace safety checks + overwrite confirmation, marks prior test results stale,
+    and requires separate Phase 4 user approval before running any tests.
+    """
+    if not approved:
+        raise ValueError(
+            "Explicit approval (approved=true) is required before applying proposed repairs."
+        )
+
+    clean_proposal_id = _clean_text_value(proposal_id, "proposal_id", 64, allow_empty=False)
+    ws_root = workspace_root if workspace_root is not None else get_workspace_root()
+
+    confirmed_overwrite_set: set[str] = set()
+    for raw_confirm_path in (confirmed_overwrite_paths or []):
+        clean_confirmed = validate_coding_file_path(raw_confirm_path, workspace_root=ws_root)
+        confirmed_overwrite_set.add(clean_confirmed)
+
+    with _STORAGE_LOCK:
+        target = _resolve_project_file(project_id, factory_root)
+        if not target.exists():
+            raise FileNotFoundError(f"Factory project '{validate_project_id(project_id)}' was not found.")
+        project = _load_project_from_file(target)
+
+        _refresh_live_testing_staleness(project, workspace_root=ws_root)
+        _refresh_live_debugging_staleness(project, workspace_root=ws_root)
+
+        _require_approved_requirements(project)
+        if (
+            not project.design_approved
+            or project.design_status != "approved"
+            or project.design_stale
+            or project.design is None
+        ):
+            raise StageNotApprovedError(
+                "Requirements and Design must remain approved and non-stale to apply a repair."
+            )
+
+        ds = project.debugging_state
+        if ds is None or ds.pending_repair_proposal is None:
+            raise ValueError("There is no pending repair proposal to apply.")
+
+        pending = ds.pending_repair_proposal
+        if pending.proposal_id != clean_proposal_id:
+            raise DebuggingBlockedError(
+                "Repair proposal ID does not match the active pending proposal.",
+                status_code=409,
+            )
+
+        if ds.stale or pending.stale or pending.status == "stale":
+            raise DebuggingBlockedError(
+                pending.stale_reason
+                or ds.stale_reason
+                or "This repair proposal is stale because project inputs or workspace files changed.",
+                status_code=409,
+            )
+
+        if pending.status in ("applied", "cancelled"):
+            raise DebuggingBlockedError(
+                f"This repair proposal has already been {pending.status}.",
+                status_code=409,
+            )
+
+        if (
+            pending.based_on_requirements_approved_at != project.approved_at
+            or pending.based_on_design_approved_at != project.design_approved_at
+        ):
+            reason = "Requirements or design changed after this repair proposal was generated."
+            _mark_debugging_stale_if_present(project, reason)
+            _write_project_atomic(project, factory_root)
+            raise DebuggingBlockedError(reason, status_code=409)
+
+        current_all_fp, _ = compute_workspace_fingerprints(ws_root)
+        if pending.workspace_fingerprint is not None and pending.workspace_fingerprint != current_all_fp:
+            reason = "Workspace files changed after this repair proposal was created. Re-run tests and re-investigate."
+            _mark_debugging_stale_if_present(project, reason)
+            _write_project_atomic(project, factory_root)
+            raise DebuggingBlockedError(reason, status_code=409)
+
+        applied_results, failed_results, skipped_paths, failure_exc = _execute_workspace_file_writes(
+            files=pending.files,
+            confirmed_overwrite_set=confirmed_overwrite_set,
+            ws_root=ws_root,
+            project=project,
+        )
+
+        now = _utc_now_iso()
+        ts = project.testing_state
+
+        if applied_results and ts is not None:
+            new_all_fp, new_code_fp = compute_workspace_fingerprints(ws_root)
+            if ts.last_run is not None:
+                ts.last_run.stale = True
+                ts.last_run.stale_reason = (
+                    "Approved debugging repair changed workspace files after this test run. Run tests again to verify."
+                )
+            if ts.pending_test_file_proposal is not None and ts.pending_test_file_proposal.status not in (
+                "applied",
+                "cancelled",
+            ):
+                ts.pending_test_file_proposal.stale = True
+                ts.pending_test_file_proposal.status = "stale"
+                ts.pending_test_file_proposal.stale_reason = (
+                    "Approved debugging repair modified workspace files."
+                )
+            if ts.current_plan is not None and not ts.current_plan.stale:
+                ts.current_plan.code_fingerprint = new_code_fp
+                ts.current_plan.updated_at = now
+            ts.stale = False
+            ts.stale_reason = None
+            ts.status = _derive_testing_state_status(ts)  # type: ignore[assignment]
+
+        if failure_exc is not None:
+            apply_status = "partial_failure" if applied_results else "failed"
+            pending.status = apply_status
+            pending.updated_at = now
+            pending.applied_files = applied_results
+            pending.failed_files = failed_results
+            pending.skipped_files = skipped_paths
+
+            ds.status = apply_status  # type: ignore[assignment]
+            ds.applied_repair_files = applied_results
+            ds.failed_repair_files = failed_results
+            ds.skipped_repair_files = skipped_paths
+            ds.last_error = str(failure_exc)
+            project.updated_at = now
+            _write_project_atomic(project, factory_root)
+
+            summary_msg = (
+                f"Partially applied repair: wrote {len(applied_results)} file(s), "
+                f"failed on '{failed_results[0].path}' ({failed_results[0].error})."
+                if applied_results
+                else f"Failed applying repair '{failed_results[0].path}': {failed_results[0].error}"
+            )
+            raise CodingApplyError(
+                message=summary_msg,
+                status_code=_map_workspace_write_error_status(failure_exc),
+                apply_status=apply_status,
+                applied_files=applied_results,
+                failed_files=failed_results,
+                skipped_files=skipped_paths,
+                project=project,
+            )
+
+        pending.status = "applied"
+        pending.applied_at = now
+        pending.updated_at = now
+        pending.applied_files = applied_results
+
+        ds.applied_repair_files = applied_results
+        ds.failed_repair_files = []
+        ds.skipped_repair_files = []
+        ds.last_error = None
+        ds.applied_repairs_history = (
+            ds.applied_repairs_history + [pending]
+        )[-MAX_DEBUGGING_HISTORY_ITEMS:]
+        ds.pending_repair_proposal = None
+        ds.stale = False
+        ds.stale_reason = None
+        ds.status = "repair_applied"
+
+        project.current_stage = "debugging"
+        project.next_stage = "documentation"
+        project.next_stage_status = "not_implemented_in_phase_5"
+        project.next_stage_note = (
+            "Repair applied safely. Old test results are marked stale — go to Stage 4 to review and approve a fresh test run."
+        )
+        project.updated_at = now
+        _write_project_atomic(project, factory_root)
+
+        return ApplyCodingProposalResponse(
+            status="applied",
+            detail=(
+                f"Applied {len(applied_results)} approved repair file(s). "
+                "Old test results are now stale — run an approved Stage 4 test suite to verify the fix."
+            ),
+            proposal_id=clean_proposal_id,
+            task_id=pending.task_id or "DEBUG",
+            applied_files=applied_results,
+            failed_files=[],
+            skipped_files=[],
+            project=project,
+        )
+
+
+DEBUGGING_AGENT_SYSTEM_INSTRUCTION = (
+    "You are PyCraft's Debugging Agent role, a specialist root-cause analysis and repair role operating "
+    "on the configured Gemini model.\n"
+    "Your task is to inspect an unsuccessful saved test run (failed or timed out), approved requirements, "
+    "approved design, the related implementation task, and safely read workspace files, then return a structured "
+    "diagnosis and optional minimal repair proposal.\n\n"
+    "Strict Rules:\n"
+    "1. Ground EVERY statement strictly in the saved test output and readable workspace files provided. NEVER fabricate test results, stack traces, file contents, or unobserved evidence.\n"
+    "2. Strictly separate factual observations (`observed_evidence`) from interpretations (`likely_cause_hypotheses`).\n"
+    "   - Set `is_proven=true` ONLY when the inspected code + test output conclusively prove the exact bug.\n"
+    "   - Set `is_proven=false` whenever a cause is inferred, suspected, or uncertain (e.g. timeouts, external state, missing files).\n"
+    "3. If evidence is insufficient, say what information is missing in `confidence_notes`, leave `repair_files: []`, and explain safe diagnostic next steps in `recommended_repair` rather than guessing.\n"
+    "4. Link `affected_files`, `linked_requirement_refs`, `linked_task_ids`, and `linked_test_case_ids` accurately using IDs from the provided artifacts.\n"
+    "5. If proposing fixes in `repair_files` (max 8 files, max 100 KB/file, valid workspace-relative paths, `change_type` 'create' or 'update'), provide COMPLETE file contents representing the smallest focused change needed. Never claim tests passed or automatically rerun tests.\n"
+    "6. Return ONLY valid JSON matching the requested DebuggingDiagnosisDraft schema."
+)
+
+
+def parse_and_validate_debugging_output(response: Any) -> DebuggingDiagnosisDraft:
+    """Parse and strictly validate Gemini's Debugging Agent structured output."""
+    return _parse_structured_output(
+        response=response,
+        model_cls=DebuggingDiagnosisDraft,
+        completeness_fn=validate_debugging_draft_completeness,
+        role_label="Debugging Agent",
+    )
+
+
+def _format_debugging_prompt(
+    project: FactoryProject,
+    plan: Optional[TestPlanRecord],
+    last_run: TestRunRecord,
+    related_task: Optional[ImplementationTask],
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+    focus_test_case_ids: Optional[List[str]] = None,
+) -> str:
+    """Assemble exact saved failure evidence and approved project context for Debugging Agent."""
+    reqs = project.requirements
+    design = project.design
+    assert reqs is not None and design is not None
+
+    def fmt_list(items: List[str]) -> str:
+        return "\n".join(f"- {item}" for item in items) if items else "- (None)"
+
+    task_section = "(No matching implementation task record)"
+    if related_task is not None:
+        task_state = project.coding_task_states.get(related_task.id)
+        changed_str = (
+            ", ".join(task_state.files_changed) if task_state and task_state.files_changed else "None recorded"
+        )
+        task_section = (
+            f"Task ID: {related_task.id}\n"
+            f"Description: {related_task.description}\n"
+            f"Files changed by task: {changed_str}\n"
+            f"Acceptance Criteria:\n{fmt_list(related_task.acceptance_criteria)}"
+        )
+
+    test_plan_section = "(No saved test plan linked)"
+    if plan is not None:
+        focus_set = set(focus_test_case_ids or [])
+        cases_lines: List[str] = []
+        for tc in plan.test_cases:
+            marker = " [USER-SELECTED FAILING CASE]" if tc.id in focus_set else ""
+            cases_lines.append(
+                f"- {tc.id} ({tc.test_type}, priority={tc.priority}){marker}: {tc.title} "
+                f"| Ref: {tc.requirement_or_task_ref} | Expected: {tc.expected_result}"
+            )
+        test_plan_section = (
+            f"Plan ID: {plan.plan_id}\n"
+            f"Objective: {plan.test_objective}\n"
+            f"Summary: {plan.summary}\n"
+            f"Test Cases:\n" + "\n".join(cases_lines)
+        )
+
+    workspace_listing = (
+        "\n".join(f"- {p}" for p in all_workspace_files[:50])
+        if all_workspace_files
+        else "- (Workspace empty)"
+    )
+
+    if context_files:
+        context_text = "\n\n".join(
+            f"--- BEGIN WORKSPACE FILE: {path} ---\n{content}\n--- END WORKSPACE FILE: {path} ---"
+            for path, content in context_files.items()
+        )
+    else:
+        context_text = "(No readable workspace files found.)"
+
+    stdout_block = last_run.stdout or "(empty)"
+    stderr_block = last_run.stderr or "(empty)"
+
+    return (
+        f"Project Name: {project.name}\n\n"
+        "=== APPROVED REQUIREMENTS ===\n"
+        f"Problem Statement: {reqs.problem_statement}\n"
+        f"Functional Requirements:\n{fmt_list(reqs.functional_requirements)}\n"
+        f"Non-Functional Requirements:\n{fmt_list(reqs.non_functional_requirements)}\n\n"
+        "=== APPROVED DESIGN ===\n"
+        f"Summary: {design.design_summary}\n"
+        + "\n".join(f"- {c.name}: {c.responsibility}" for c in design.components)
+        + "\n\n"
+        "=== RELATED IMPLEMENTATION TASK ===\n"
+        f"{task_section}\n\n"
+        "=== SAVED TEST PLAN ===\n"
+        f"{test_plan_section}\n\n"
+        "=== EXACT SAVED TEST RUN RESULT (DO NOT EXTRAPOLATE) ===\n"
+        f"Run ID: {last_run.run_id}\n"
+        f"Status: {last_run.status}\n"
+        f"Exit Code: {last_run.exit_code}\n"
+        f"Timed Out: {last_run.timed_out}\n"
+        f"Output Truncated: {last_run.output_truncated}\n"
+        f"Executed Command: {last_run.command_display} (working_dir='{last_run.working_dir}')\n"
+        f"Runner Detail: {last_run.detail}\n"
+        f"--- SAVED STDOUT ---\n{stdout_block}\n"
+        f"--- SAVED STDERR ---\n{stderr_block}\n\n"
+        "=== WORKSPACE FILE LIST ===\n"
+        f"{workspace_listing}\n\n"
+        "=== SAFELY READ WORKSPACE FILE CONTENTS ===\n"
+        f"{context_text}\n\n"
+        "Investigate this exact test run failure, separate factual evidence from hypotheses, and propose a minimal repair ONLY if supported by the evidence."
+    )
+
+
+async def generate_debugging_diagnosis_draft(
+    project: FactoryProject,
+    plan: Optional[TestPlanRecord],
+    last_run: TestRunRecord,
+    related_task: Optional[ImplementationTask],
+    all_workspace_files: List[str],
+    context_files: Dict[str, str],
+    focus_test_case_ids: Optional[List[str]] = None,
+) -> DebuggingDiagnosisDraft:
+    """Invoke the Debugging Agent specialist role on saved failure evidence and safe file reads."""
+    prompt = _format_debugging_prompt(
+        project=project,
+        plan=plan,
+        last_run=last_run,
+        related_task=related_task,
+        all_workspace_files=all_workspace_files,
+        context_files=context_files,
+        focus_test_case_ids=focus_test_case_ids,
+    )
+    return await _invoke_structured_gemini_role(
+        role_label="Debugging Agent",
+        system_instruction=DEBUGGING_AGENT_SYSTEM_INSTRUCTION,
+        prompt=prompt,
+        response_schema=DebuggingDiagnosisDraft,
+        parser_fn=parse_and_validate_debugging_output,
     )

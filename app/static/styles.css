@@ -2481,6 +2481,127 @@ body {
 }
 
 /* ==========================================================================
+   Debugging Agent (Stage 5) Styles
+   ========================================================================== */
+
+.debugging-retest-banner {
+  border: 1px solid #d29922;
+  background-color: rgba(210, 153, 34, 0.14);
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.debugging-retest-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.debugging-retest-content strong {
+  color: var(--text-heading);
+  font-size: 0.9rem;
+}
+
+.debugging-retest-content p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.debugging-focus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debugging-focus-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background-color: var(--bg-surface);
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+.debugging-hypothesis-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background-color: var(--bg-surface-elevated);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.debugging-hypothesis-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.debugging-hypothesis-title {
+  font-weight: 600;
+  color: var(--text-heading);
+  font-size: 0.88rem;
+}
+
+.debugging-hypothesis-basis {
+  margin: 0;
+  font-size: 0.83rem;
+  color: var(--text-muted);
+}
+
+.debugging-links-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.stage-status-pill.status-ready-to-investigate {
+  background-color: rgba(210, 153, 34, 0.18);
+  color: #d29922;
+  border-color: #d29922;
+}
+
+.stage-status-pill.status-diagnosis-ready,
+.stage-status-pill.status-repair-awaiting-approval {
+  background-color: rgba(88, 166, 255, 0.16);
+  color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.stage-status-pill.status-repair-applied {
+  background-color: rgba(46, 160, 67, 0.18);
+  color: #3fb950;
+  border-color: #2ea043;
+}
+
+.stage-status-pill.status-repair-cancelled,
+.stage-status-pill.status-hypothesis {
+  background-color: rgba(139, 148, 158, 0.18);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+.stage-status-pill.status-proven {
+  background-color: rgba(46, 160, 67, 0.18);
+  color: #3fb950;
+  border-color: #2ea043;
+}
+
+/* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
 

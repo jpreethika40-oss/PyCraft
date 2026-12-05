@@ -684,12 +684,13 @@ class TestFactoryPhase3CodingAgent(unittest.TestCase):
         self.assertEqual(loaded["next_stage_status"], "ready")
         self.assertIsNone(loaded["pending_coding_proposal"])
 
-        # Coding and Testing stage gates unlocked (200); Debugging stage unavailable in Phase 4 (501)
+        # Coding and Testing stage gates unlocked (200); Debugging blocked without failed run (409); Documentation unavailable in Phase 5 (501)
         self.assertEqual(self.client.post("/factory/projects/proj_phase2legacy/stages/coding").status_code, 200)
         self.assertEqual(self.client.post("/factory/projects/proj_phase2legacy/stages/testing").status_code, 200)
-        debugging_gate = self.client.post("/factory/projects/proj_phase2legacy/stages/debugging")
-        self.assertEqual(debugging_gate.status_code, 501)
-        self.assertIn("not implemented in Phase 4", debugging_gate.json()["detail"])
+        self.assertEqual(self.client.post("/factory/projects/proj_phase2legacy/stages/debugging").status_code, 409)
+        doc_gate = self.client.post("/factory/projects/proj_phase2legacy/stages/documentation")
+        self.assertEqual(doc_gate.status_code, 501)
+        self.assertIn("not implemented in Phase 5", doc_gate.json()["detail"])
 
         # UI markup, CSS, JS contracts & Phase label rule
         html = self.client.get("/").text
@@ -722,7 +723,7 @@ class TestFactoryPhase3CodingAgent(unittest.TestCase):
         self.assertIn("/coding/apply", js)
         self.assertIn("codeEl.textContent = item.content", js)
         self.assertIn("overwrite_confirmation_required", js)
-        self.assertIn("Debugging Stage (Not implemented in Phase 4)", js)
+        self.assertIn("Documentation Stage (Not implemented in Phase 5)", js)
 
 
 if __name__ == "__main__":

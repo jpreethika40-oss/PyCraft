@@ -80,6 +80,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const factoryDebuggingStageCard = document.getElementById("factory-debugging-stage-card");
   const factoryDebuggingStageNote = document.getElementById("factory-debugging-stage-note");
   const factoryAdvanceDebuggingBtn = document.getElementById("factory-advance-debugging-btn");
+  const factoryDocumentationStageCard = document.getElementById("factory-documentation-stage-card");
+  const factoryDocumentationStageNote = document.getElementById("factory-documentation-stage-note");
+  const factoryAdvanceDocumentationBtn = document.getElementById("factory-advance-documentation-btn");
   const factoryEditIdeaBtn = document.getElementById("factory-edit-idea-btn");
   const factoryDetailIdeaText = document.getElementById("factory-detail-idea-text");
   const factoryDetailIdeaEditor = document.getElementById("factory-detail-idea-editor");
@@ -225,6 +228,53 @@ document.addEventListener("DOMContentLoaded", () => {
   const testingRunOutputCode = document.getElementById("testing-run-output-code");
   const testingRunHistoryBlock = document.getElementById("testing-run-history-block");
   const testingRunHistoryList = document.getElementById("testing-run-history-list");
+  const factoryDebuggingCard = document.getElementById("factory-debugging-card");
+  const factoryDebuggingStatusBadge = document.getElementById("factory-debugging-status-badge");
+  const factoryDebuggingMeta = document.getElementById("factory-debugging-meta");
+  const factoryInvestigateFailureBtn = document.getElementById("factory-investigate-failure-btn");
+  const factoryDebuggingStaleBanner = document.getElementById("factory-debugging-stale-banner");
+  const factoryDebuggingStaleText = document.getElementById("factory-debugging-stale-text");
+  const factoryDebuggingRetestBanner = document.getElementById("factory-debugging-retest-banner");
+  const factoryDebuggingRetestBtn = document.getElementById("factory-debugging-retest-btn");
+  const factoryDebuggingLocked = document.getElementById("factory-debugging-locked");
+  const factoryDebuggingLockedText = document.getElementById("factory-debugging-locked-text");
+  const factoryDebuggingUnlocked = document.getElementById("factory-debugging-unlocked");
+  const debuggingRunStatusBadge = document.getElementById("debugging-run-status-badge");
+  const debuggingRunEvidenceMeta = document.getElementById("debugging-run-evidence-meta");
+  const debuggingRunCommandLabel = document.getElementById("debugging-run-command-label");
+  const debuggingTestOutputCode = document.getElementById("debugging-test-output-code");
+  const debuggingFocusCasesBlock = document.getElementById("debugging-focus-cases-block");
+  const debuggingFocusCasesList = document.getElementById("debugging-focus-cases-list");
+  const factoryDebuggingDiagnosisPanel = document.getElementById("factory-debugging-diagnosis-panel");
+  const debuggingDiagnosisHeading = document.getElementById("debugging-diagnosis-heading");
+  const debuggingDiagnosisBadge = document.getElementById("debugging-diagnosis-badge");
+  const debuggingDiagnosisMeta = document.getElementById("debugging-diagnosis-meta");
+  const debuggingProblemSummary = document.getElementById("debugging-problem-summary");
+  const debuggingEvidenceList = document.getElementById("debugging-evidence-list");
+  const debuggingHypothesesList = document.getElementById("debugging-hypotheses-list");
+  const debuggingAffectedFiles = document.getElementById("debugging-affected-files");
+  const debuggingTraceLinks = document.getElementById("debugging-trace-links");
+  const debuggingContextBlock = document.getElementById("debugging-context-block");
+  const debuggingContextFiles = document.getElementById("debugging-context-files");
+  const debuggingRecommendedRepair = document.getElementById("debugging-recommended-repair");
+  const debuggingVerificationSteps = document.getElementById("debugging-verification-steps");
+  const debuggingConfidenceBlock = document.getElementById("debugging-confidence-block");
+  const debuggingConfidenceNotes = document.getElementById("debugging-confidence-notes");
+  const factoryDebuggingApplyReport = document.getElementById("factory-debugging-apply-report");
+  const debuggingReportTitle = document.getElementById("debugging-report-title");
+  const debuggingReportBadge = document.getElementById("debugging-report-badge");
+  const debuggingReportMessage = document.getElementById("debugging-report-message");
+  const debuggingReportLists = document.getElementById("debugging-report-lists");
+  const factoryDebuggingProposalPanel = document.getElementById("factory-debugging-proposal-panel");
+  const debuggingProposalHeading = document.getElementById("debugging-proposal-heading");
+  const debuggingProposalStatusBadge = document.getElementById("debugging-proposal-status-badge");
+  const debuggingProposalMeta = document.getElementById("debugging-proposal-meta");
+  const factoryCancelRepairBtn = document.getElementById("factory-cancel-repair-btn");
+  const factoryApplyRepairBtn = document.getElementById("factory-apply-repair-btn");
+  const debuggingProposalApproach = document.getElementById("debugging-proposal-approach");
+  const debuggingProposalFilesList = document.getElementById("debugging-proposal-files-list");
+  const debuggingProposalNotesBlock = document.getElementById("debugging-proposal-notes-block");
+  const debuggingProposalNotes = document.getElementById("debugging-proposal-notes");
 
   // Chat View Elements
   const chatMain = document.getElementById("chat-main");
@@ -300,6 +350,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let activeFactoryProject = null;
   let selectedCodingTaskId = null;
   let selectedTestingTaskId = null;
+  let selectedDebuggingFocusCases = new Set();
   let testingPresetsState = null;
   let testingPresetsProjectId = null;
   let testingPresetsWorkingDir = ".";
@@ -1735,6 +1786,41 @@ document.addEventListener("DOMContentLoaded", () => {
     if (testingApplyWorkdirBtn) {
       testingApplyWorkdirBtn.disabled = busy || !testingUnlocked;
     }
+
+    const debugEligibility = typeof getDebuggingEligibility === "function"
+      ? getDebuggingEligibility(activeFactoryProject)
+      : { eligible: false, reason: "" };
+    const ds = activeFactoryProject ? activeFactoryProject.debugging_state : null;
+    const pendingRepair = ds ? ds.pending_repair_proposal : null;
+    const repairStale = Boolean(
+      (ds && ds.stale) || (pendingRepair && (pendingRepair.stale || pendingRepair.status === "stale"))
+    );
+    if (factoryAdvanceDebuggingBtn) {
+      const canOpenDebug = Boolean(debugEligibility.eligible || (ds && ds.status && ds.status !== "unavailable"));
+      factoryAdvanceDebuggingBtn.disabled = busy || !canOpenDebug;
+    }
+    if (factoryInvestigateFailureBtn) {
+      factoryInvestigateFailureBtn.disabled = busy || !debugEligibility.eligible;
+    }
+    if (factoryCancelRepairBtn) {
+      factoryCancelRepairBtn.disabled =
+        busy || !pendingRepair || pendingRepair.status === "applied" || pendingRepair.status === "cancelled";
+    }
+    if (factoryApplyRepairBtn) {
+      factoryApplyRepairBtn.disabled =
+        busy ||
+        !activeFactoryProject ||
+        !activeFactoryProject.requirements_approved ||
+        !activeFactoryProject.design_approved ||
+        Boolean(activeFactoryProject.design_stale) ||
+        !pendingRepair ||
+        repairStale ||
+        pendingRepair.status !== "pending_review";
+    }
+    if (factoryDebuggingRetestBtn) {
+      factoryDebuggingRetestBtn.disabled = busy || !testingUnlocked;
+    }
+
     if (typeof updateRunTestsButtonState === "function") {
       updateRunTestsButtonState();
     }
@@ -1766,7 +1852,25 @@ document.addEventListener("DOMContentLoaded", () => {
     if (statusVal === "passed") return "Passed";
     if (statusVal === "timed_out") return "Timed Out";
     if (statusVal === "not_run") return "Not Run";
+    if (statusVal === "ready_to_investigate") return "Investigate";
+    if (statusVal === "diagnosis_ready") return "Diagnosed";
+    if (statusVal === "repair_awaiting_approval") return "Repair Review";
+    if (statusVal === "repair_cancelled") return "Cancelled";
+    if (statusVal === "repair_applied") return "Re-test Needed";
+    if (statusVal === "unavailable") return "Unavailable";
     return "New";
+  }
+
+  function formatDebuggingStatusLabel(statusVal) {
+    if (statusVal === "ready_to_investigate") return "Ready to Investigate";
+    if (statusVal === "diagnosis_ready") return "Diagnosis Ready";
+    if (statusVal === "repair_awaiting_approval") return "Repair Proposal Awaiting Review";
+    if (statusVal === "repair_cancelled") return "Repair Cancelled";
+    if (statusVal === "repair_applied") return "Repair Applied — Needs New Test Run";
+    if (statusVal === "partial_failure") return "Repair Partially Failed";
+    if (statusVal === "failed") return "Repair Apply Failed";
+    if (statusVal === "stale") return "Stale — Re-run Tests First";
+    return "Unavailable";
   }
 
   function formatTestingStatusLabel(statusVal) {
@@ -1836,18 +1940,23 @@ document.addEventListener("DOMContentLoaded", () => {
       nameSpan.textContent = proj.name;
 
       const statusSpan = document.createElement("span");
+      const hasDebuggingState = proj.debugging_status && proj.debugging_status !== "unavailable";
       const hasTestingState = proj.testing_status && proj.testing_status !== "plan_needed";
       const hasCodingState = proj.coding_status && proj.coding_status !== "not_started";
       const hasDesignState = proj.design_status && proj.design_status !== "not_generated";
-      const badgeStatus = hasTestingState
-        ? proj.testing_status
-        : hasCodingState
-          ? proj.coding_status
-          : hasDesignState
-            ? proj.design_status
-            : proj.requirements_status || "not_generated";
+      const badgeStatus = hasDebuggingState
+        ? proj.debugging_status
+        : hasTestingState
+          ? proj.testing_status
+          : hasCodingState
+            ? proj.coding_status
+            : hasDesignState
+              ? proj.design_status
+              : proj.requirements_status || "not_generated";
       statusSpan.className = `stage-status-pill status-${badgeStatus.replace(/_/g, "-")}`;
-      if (hasTestingState) {
+      if (hasDebuggingState) {
+        statusSpan.textContent = `Debug: ${formatShortStatusLabel(proj.debugging_status)}`;
+      } else if (hasTestingState) {
         statusSpan.textContent = `Testing: ${formatShortStatusLabel(proj.testing_status)}`;
       } else if (hasCodingState) {
         statusSpan.textContent = `Coding: ${formatShortStatusLabel(proj.coding_status)}`;
@@ -2086,23 +2195,76 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    const debugElig = getDebuggingEligibility(p);
+    const debugState = p.debugging_state || {};
+    const debugStatus =
+      debugState && debugState.status && debugState.status !== "unavailable"
+        ? debugState.status
+        : debugElig.eligible
+          ? "ready_to_investigate"
+          : "unavailable";
+    const canOpenDebugStage = Boolean(debugElig.eligible || debugStatus !== "unavailable");
+
     if (factoryDebuggingStageCard) {
-      factoryDebuggingStageCard.className = "stage-step-card stage-locked";
+      if (!canOpenDebugStage) {
+        factoryDebuggingStageCard.className = "stage-step-card stage-locked";
+      } else if (debugStatus === "repair_applied") {
+        factoryDebuggingStageCard.className = "stage-step-card stage-completed";
+      } else {
+        factoryDebuggingStageCard.className = "stage-step-card stage-active";
+      }
     }
 
     if (factoryDebuggingStageNote) {
-      factoryDebuggingStageNote.textContent =
-        testingStatus === "failed" || testingStatus === "passed"
-          ? "Debugging is the next planned stage and is not implemented in Phase 4."
-          : "Debugging is the next planned stage and is not implemented in Phase 4.";
+      if (debugStatus === "repair_awaiting_approval") {
+        factoryDebuggingStageNote.textContent =
+          "Repair proposal awaits your inspection and explicit approval.";
+      } else if (debugStatus === "repair_applied") {
+        factoryDebuggingStageNote.textContent =
+          "Repair applied. Run Stage 4 tests again to verify the fix.";
+      } else if (debugStatus === "diagnosis_ready") {
+        factoryDebuggingStageNote.textContent =
+          "Diagnosis ready for review.";
+      } else if (debugStatus === "repair_cancelled") {
+        factoryDebuggingStageNote.textContent =
+          "Repair cancelled cleanly. Workspace remains unchanged.";
+      } else if (debugElig.eligible) {
+        factoryDebuggingStageNote.textContent =
+          "Unsuccessful test run ready for Debugging investigation.";
+      } else {
+        factoryDebuggingStageNote.textContent = debugElig.reason;
+      }
     }
 
     if (factoryAdvanceDebuggingBtn) {
-      factoryAdvanceDebuggingBtn.disabled = true;
-      factoryAdvanceDebuggingBtn.textContent =
-        testingStatus === "passed" || testingStatus === "failed"
-          ? "Debugging Stage (Not implemented in Phase 4)"
-          : "Debugging Stage Unavailable";
+      factoryAdvanceDebuggingBtn.disabled = isFactoryBusy || !canOpenDebugStage;
+      if (!canOpenDebugStage) {
+        factoryAdvanceDebuggingBtn.className = "stage-locked-btn";
+        factoryAdvanceDebuggingBtn.textContent = "Debugging Unavailable";
+      } else if (debugStatus === "repair_awaiting_approval") {
+        factoryAdvanceDebuggingBtn.className = "stage-action-btn";
+        factoryAdvanceDebuggingBtn.textContent = "Review Repair Proposal";
+      } else {
+        factoryAdvanceDebuggingBtn.className = "stage-action-btn";
+        factoryAdvanceDebuggingBtn.textContent = "Open Debugging Stage";
+      }
+    }
+
+    if (factoryDocumentationStageCard) {
+      factoryDocumentationStageCard.className = "stage-step-card stage-locked";
+    }
+
+    if (factoryDocumentationStageNote) {
+      factoryDocumentationStageNote.textContent =
+        "Documentation is the next planned stage and is not implemented in Phase 5.";
+    }
+
+    if (factoryAdvanceDocumentationBtn) {
+      factoryAdvanceDocumentationBtn.disabled = true;
+      factoryAdvanceDocumentationBtn.textContent =
+        testingStatus === "passed"
+          ? "Documentation Stage (Not implemented in Phase 5)"
+          : "Documentation Stage Unavailable";
     }
 
     // Idea view vs edit reset
@@ -2151,6 +2313,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderDesignSection(p);
     renderCodingSection(p);
     renderTestingSection(p);
+    renderDebuggingSection(p);
   }
 
   function renderDesignSection(p) {
@@ -3621,6 +3784,459 @@ document.addEventListener("DOMContentLoaded", () => {
     renderTestingResultsPanel(testingState);
   }
 
+  function getDebuggingEligibility(p) {
+    if (!p) {
+      return { eligible: false, reason: "Select a project first." };
+    }
+    if (!p.requirements_approved || p.requirements_status !== "approved") {
+      return { eligible: false, reason: "Requirements must be approved before investigating failures." };
+    }
+    if (!p.design_approved || p.design_status !== "approved" || p.design_stale || !p.design) {
+      return { eligible: false, reason: "Design must be approved and non-stale before investigating failures." };
+    }
+    const ts = p.testing_state;
+    if (!ts || !ts.last_run) {
+      return { eligible: false, reason: "No saved test run exists yet. Run an approved Stage 4 test suite first." };
+    }
+    const lastRun = ts.last_run;
+    if (lastRun.stale || ts.stale) {
+      return {
+        eligible: false,
+        reason:
+          lastRun.stale_reason ||
+          ts.stale_reason ||
+          "The latest test result is stale because source or test files changed. Run Stage 4 tests again before investigating.",
+      };
+    }
+    if (lastRun.status === "passed") {
+      return { eligible: false, reason: "Latest test run passed cleanly. Debugging is available only for failed or timed-out runs." };
+    }
+    if (lastRun.status === "not_run") {
+      return { eligible: false, reason: "Latest run executed 0 tests ('not_run'). Save and execute automated tests before investigating failures." };
+    }
+    if (lastRun.status !== "failed" && lastRun.status !== "timed_out") {
+      return { eligible: false, reason: `Test status '${lastRun.status}' is not eligible for debugging.` };
+    }
+    const plan = ts.current_plan;
+    if (
+      plan &&
+      (plan.based_on_requirements_approved_at !== p.approved_at ||
+        plan.based_on_design_approved_at !== p.design_approved_at)
+    ) {
+      return { eligible: false, reason: "Requirements or design changed after this test run. Re-run tests in Stage 4 first." };
+    }
+    return { eligible: true, reason: `Run ${lastRun.run_id} (${lastRun.status}) is ready to investigate.` };
+  }
+
+  function renderDebuggingApplyReport(ds) {
+    if (
+      !factoryDebuggingApplyReport ||
+      !debuggingReportBadge ||
+      !debuggingReportMessage ||
+      !debuggingReportLists
+    ) {
+      return;
+    }
+
+    const applied = ds && Array.isArray(ds.applied_repair_files) ? ds.applied_repair_files : [];
+    const failed = ds && Array.isArray(ds.failed_repair_files) ? ds.failed_repair_files : [];
+    const skipped = ds && Array.isArray(ds.skipped_repair_files) ? ds.skipped_repair_files : [];
+    const pending = ds ? ds.pending_repair_proposal : null;
+    const lastError = ds ? ds.last_error : null;
+
+    let reportStatus = null;
+    let reportMessage = "";
+
+    if (pending && (pending.status === "partial_failure" || pending.status === "failed")) {
+      reportStatus = pending.status;
+      reportMessage =
+        lastError ||
+        (pending.status === "partial_failure"
+          ? "Some repair files were written before an error occurred. Previous test results were marked stale."
+          : "Applying repair files failed.");
+    } else if (failed.length > 0) {
+      reportStatus = applied.length > 0 ? "partial_failure" : "failed";
+      reportMessage = lastError || "Applying repair files encountered errors.";
+    } else if (applied.length > 0 && ds && ds.status === "repair_applied") {
+      reportStatus = "applied";
+      reportMessage = `Applied ${applied.length} approved repair file(s) safely. Old test results are marked stale — approve a fresh Stage 4 run to verify the fix.`;
+    }
+
+    if (!reportStatus) {
+      factoryDebuggingApplyReport.hidden = true;
+      debuggingReportLists.innerHTML = "";
+      return;
+    }
+
+    const isError = reportStatus === "partial_failure" || reportStatus === "failed";
+    factoryDebuggingApplyReport.className = `coding-apply-report ${isError ? "report-error" : "report-success"}`;
+    if (debuggingReportTitle) {
+      debuggingReportTitle.textContent = isError
+        ? "Repair Application Report (Incomplete)"
+        : "Approved Repair Applied";
+    }
+    debuggingReportBadge.className = `stage-status-pill status-${reportStatus.replace(/_/g, "-")}`;
+    debuggingReportBadge.textContent = formatCodingTaskStatusLabel(reportStatus);
+    debuggingReportMessage.textContent = reportMessage;
+
+    debuggingReportLists.innerHTML = "";
+    if (applied.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Written Repair Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      applied.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path} (${f.operation || f.change_type}, ${formatBytes(f.bytes_written || 0)})`;
+        ul.appendChild(li);
+      });
+      debuggingReportLists.appendChild(strong);
+      debuggingReportLists.appendChild(ul);
+    }
+    if (failed.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Failed Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      failed.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent = `${f.path}: ${f.error || "Write failed"}`;
+        ul.appendChild(li);
+      });
+      debuggingReportLists.appendChild(strong);
+      debuggingReportLists.appendChild(ul);
+    }
+    if (skipped.length > 0) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Skipped Files:";
+      const ul = document.createElement("ul");
+      ul.className = "req-list coding-mono-list";
+      skipped.forEach((path) => {
+        const li = document.createElement("li");
+        li.textContent = path;
+        ul.appendChild(li);
+      });
+      debuggingReportLists.appendChild(strong);
+      debuggingReportLists.appendChild(ul);
+    }
+
+    factoryDebuggingApplyReport.hidden = false;
+  }
+
+  function renderDebuggingSection(p) {
+    const elig = getDebuggingEligibility(p);
+    const ds = p.debugging_state || {};
+    const diag = ds.current_diagnosis || null;
+    const pendingRepair = ds.pending_repair_proposal || null;
+    const effectiveStatus =
+      ds.status && ds.status !== "unavailable"
+        ? ds.status
+        : elig.eligible
+          ? "ready_to_investigate"
+          : "unavailable";
+
+    if (factoryDebuggingStatusBadge) {
+      factoryDebuggingStatusBadge.className = `stage-status-pill status-${effectiveStatus.replace(/_/g, "-")}`;
+      factoryDebuggingStatusBadge.textContent = formatDebuggingStatusLabel(effectiveStatus);
+    }
+
+    if (factoryDebuggingMeta) {
+      if (effectiveStatus === "repair_applied") {
+        factoryDebuggingMeta.textContent =
+          "Repair written safely. Run Stage 4 tests again to verify whether the issue is resolved.";
+      } else if (elig.eligible && p.testing_state && p.testing_state.last_run) {
+        const lr = p.testing_state.last_run;
+        factoryDebuggingMeta.textContent = `Eligible Run: ${lr.run_id} (${lr.status}, exit code ${lr.exit_code ?? "n/a"})`;
+      } else {
+        factoryDebuggingMeta.textContent = elig.reason;
+      }
+    }
+
+    if (factoryInvestigateFailureBtn) {
+      factoryInvestigateFailureBtn.hidden = !elig.eligible;
+      factoryInvestigateFailureBtn.disabled = isFactoryBusy || !elig.eligible;
+      factoryInvestigateFailureBtn.textContent = diag
+        ? "Re-investigate Failure"
+        : "Investigate Failure";
+    }
+
+    const hasStaleDebug =
+      Boolean(ds.stale) ||
+      Boolean(diag && diag.stale) ||
+      Boolean(pendingRepair && (pendingRepair.stale || pendingRepair.status === "stale"));
+    if (factoryDebuggingStaleBanner && factoryDebuggingStaleText) {
+      if (effectiveStatus === "stale" || hasStaleDebug) {
+        factoryDebuggingStaleText.textContent =
+          ds.stale_reason ||
+          (diag && diag.stale_reason) ||
+          (pendingRepair && pendingRepair.stale_reason) ||
+          "Requirements, design, or workspace files changed after this diagnosis. Run Stage 4 tests before investigating again.";
+        factoryDebuggingStaleBanner.hidden = false;
+      } else {
+        factoryDebuggingStaleText.textContent = "";
+        factoryDebuggingStaleBanner.hidden = true;
+      }
+    }
+
+    if (factoryDebuggingRetestBanner) {
+      factoryDebuggingRetestBanner.hidden = effectiveStatus !== "repair_applied";
+    }
+
+    const showBody = Boolean(
+      elig.eligible ||
+        diag ||
+        pendingRepair ||
+        effectiveStatus === "repair_applied" ||
+        effectiveStatus === "partial_failure" ||
+        effectiveStatus === "failed"
+    );
+
+    if (!showBody) {
+      if (factoryDebuggingLocked) factoryDebuggingLocked.hidden = false;
+      if (factoryDebuggingLockedText) factoryDebuggingLockedText.textContent = elig.reason;
+      if (factoryDebuggingUnlocked) factoryDebuggingUnlocked.hidden = true;
+      return;
+    }
+
+    if (factoryDebuggingLocked) factoryDebuggingLocked.hidden = true;
+    if (factoryDebuggingUnlocked) factoryDebuggingUnlocked.hidden = false;
+
+    const lastRun = p.testing_state ? p.testing_state.last_run : null;
+    if (debuggingRunStatusBadge && lastRun) {
+      const lrSt = (lastRun.stale ? "stale" : lastRun.status || "failed").replace(/_/g, "-");
+      debuggingRunStatusBadge.className = `stage-status-pill status-${lrSt}`;
+      debuggingRunStatusBadge.textContent = lastRun.stale
+        ? `Previous Run (${lastRun.status}) — Stale`
+        : formatTestingStatusLabel(lastRun.status);
+    }
+    if (debuggingRunEvidenceMeta && lastRun) {
+      const durationSec = ((lastRun.duration_ms || 0) / 1000).toFixed(2);
+      debuggingRunEvidenceMeta.textContent = `Run ${lastRun.run_id} • Dir: ${lastRun.working_dir} • Exit Code: ${lastRun.exit_code ?? "n/a"} • ${durationSec}s`;
+    }
+    if (debuggingRunCommandLabel) {
+      debuggingRunCommandLabel.textContent = lastRun
+        ? lastRun.command_display || ""
+        : diag
+          ? diag.test_command_display || ""
+          : "";
+    }
+    if (debuggingTestOutputCode) {
+      debuggingTestOutputCode.textContent = lastRun
+        ? formatTestRunCombinedOutput(lastRun)
+        : diag
+          ? diag.test_output_excerpt || "(No captured output)"
+          : "(No saved output)";
+    }
+
+    const plan = p.testing_state ? p.testing_state.current_plan : null;
+    if (debuggingFocusCasesBlock && debuggingFocusCasesList) {
+      const cases = plan && Array.isArray(plan.test_cases) ? plan.test_cases : [];
+      if (elig.eligible && cases.length > 0) {
+        debuggingFocusCasesList.innerHTML = "";
+        cases.forEach((tc) => {
+          const label = document.createElement("label");
+          label.className = "debugging-focus-item";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.value = tc.id;
+          checkbox.checked = selectedDebuggingFocusCases.has(tc.id);
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) selectedDebuggingFocusCases.add(tc.id);
+            else selectedDebuggingFocusCases.delete(tc.id);
+          });
+          const textSpan = document.createElement("span");
+          textSpan.textContent = `${tc.id}: ${tc.title} (${tc.test_type}, ${tc.requirement_or_task_ref})`;
+          label.appendChild(checkbox);
+          label.appendChild(textSpan);
+          debuggingFocusCasesList.appendChild(label);
+        });
+        debuggingFocusCasesBlock.hidden = false;
+      } else {
+        debuggingFocusCasesList.innerHTML = "";
+        debuggingFocusCasesBlock.hidden = true;
+      }
+    }
+
+    if (!diag) {
+      if (factoryDebuggingDiagnosisPanel) factoryDebuggingDiagnosisPanel.hidden = true;
+    } else {
+      if (factoryDebuggingDiagnosisPanel) factoryDebuggingDiagnosisPanel.hidden = false;
+      if (debuggingDiagnosisHeading) {
+        debuggingDiagnosisHeading.textContent = `Debugging Diagnosis (${diag.run_id})`;
+      }
+      if (debuggingDiagnosisBadge) {
+        debuggingDiagnosisBadge.className = `stage-status-pill status-${diag.stale ? "stale" : "diagnosis-ready"}`;
+        debuggingDiagnosisBadge.textContent = diag.stale ? "Diagnosis Stale" : "Interpretation & Plan";
+      }
+      if (debuggingDiagnosisMeta) {
+        debuggingDiagnosisMeta.textContent = `Diagnosis ${diag.diagnosis_id} • Investigated ${formatIsoTimestamp(diag.created_at)}`;
+      }
+      if (debuggingProblemSummary) debuggingProblemSummary.textContent = diag.problem_summary || "";
+      populateUlList(debuggingEvidenceList, diag.observed_evidence, "No evidence items recorded.");
+
+      if (debuggingHypothesesList) {
+        debuggingHypothesesList.innerHTML = "";
+        const hyps = Array.isArray(diag.likely_cause_hypotheses) ? diag.likely_cause_hypotheses : [];
+        hyps.forEach((h) => {
+          const card = document.createElement("div");
+          card.className = "debugging-hypothesis-card";
+
+          const hdr = document.createElement("div");
+          hdr.className = "debugging-hypothesis-header";
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "debugging-hypothesis-title";
+          titleSpan.textContent = h.hypothesis || "";
+
+          const badgesDiv = document.createElement("div");
+          badgesDiv.className = "testing-case-badges";
+
+          const proofPill = document.createElement("span");
+          proofPill.className = `stage-status-pill status-${h.is_proven ? "proven" : "hypothesis"}`;
+          proofPill.textContent = h.is_proven ? "Confirmed by Evidence" : "Hypothesis (Not Proven)";
+
+          const confPill = document.createElement("span");
+          confPill.className = "stage-status-pill status-planned";
+          confPill.textContent = `Confidence: ${h.confidence || "medium"}`;
+
+          badgesDiv.appendChild(proofPill);
+          badgesDiv.appendChild(confPill);
+          hdr.appendChild(titleSpan);
+          hdr.appendChild(badgesDiv);
+
+          const basisP = document.createElement("p");
+          basisP.className = "debugging-hypothesis-basis";
+          basisP.textContent = `Basis: ${h.basis || ""}`;
+
+          card.appendChild(hdr);
+          card.appendChild(basisP);
+          debuggingHypothesesList.appendChild(card);
+        });
+      }
+
+      populateUlList(
+        debuggingAffectedFiles,
+        diag.affected_files,
+        "No specific affected file confirmed yet."
+      );
+
+      const traceItems = [];
+      (Array.isArray(diag.linked_requirement_refs) ? diag.linked_requirement_refs : []).forEach((r) => {
+        traceItems.push(`Requirement: ${r}`);
+      });
+      (Array.isArray(diag.linked_task_ids) ? diag.linked_task_ids : []).forEach((t) => {
+        traceItems.push(`Task: ${t}`);
+      });
+      (Array.isArray(diag.linked_test_case_ids) ? diag.linked_test_case_ids : []).forEach((tc) => {
+        traceItems.push(`Test Case: ${tc}`);
+      });
+      populateUlList(debuggingTraceLinks, traceItems, "No direct requirement/task links recorded.");
+
+      if (debuggingContextBlock && debuggingContextFiles) {
+        const ctxFiles = Array.isArray(diag.context_files_read) ? diag.context_files_read : [];
+        if (ctxFiles.length > 0) {
+          populateUlList(debuggingContextFiles, ctxFiles, "");
+          debuggingContextBlock.hidden = false;
+        } else {
+          debuggingContextFiles.innerHTML = "";
+          debuggingContextBlock.hidden = true;
+        }
+      }
+
+      if (debuggingRecommendedRepair) {
+        debuggingRecommendedRepair.textContent = diag.recommended_repair || "";
+      }
+
+      if (debuggingVerificationSteps) {
+        debuggingVerificationSteps.innerHTML = "";
+        const steps = Array.isArray(diag.verification_steps) ? diag.verification_steps : [];
+        steps.forEach((step) => {
+          const li = document.createElement("li");
+          li.textContent = step;
+          debuggingVerificationSteps.appendChild(li);
+        });
+      }
+
+      if (debuggingConfidenceBlock && debuggingConfidenceNotes) {
+        const notes = Array.isArray(diag.confidence_notes) ? diag.confidence_notes : [];
+        if (notes.length > 0) {
+          populateUlList(debuggingConfidenceNotes, notes, "");
+          debuggingConfidenceBlock.hidden = false;
+        } else {
+          debuggingConfidenceNotes.innerHTML = "";
+          debuggingConfidenceBlock.hidden = true;
+        }
+      }
+    }
+
+    renderDebuggingApplyReport(ds);
+
+    if (!pendingRepair) {
+      if (factoryDebuggingProposalPanel) factoryDebuggingProposalPanel.hidden = true;
+    } else {
+      if (factoryDebuggingProposalPanel) factoryDebuggingProposalPanel.hidden = false;
+      const repStale = Boolean(ds.stale || pendingRepair.stale || pendingRepair.status === "stale");
+      const repCancelled = pendingRepair.status === "cancelled";
+
+      if (debuggingProposalHeading) {
+        debuggingProposalHeading.textContent = `Proposed Repair Changes (${pendingRepair.proposal_id})`;
+      }
+      if (debuggingProposalStatusBadge) {
+        const badgeKey = repStale
+          ? "stale"
+          : repCancelled
+            ? "repair-cancelled"
+            : (pendingRepair.status || "pending_review").replace(/_/g, "-");
+        debuggingProposalStatusBadge.className = `stage-status-pill status-${badgeKey === "pending-review" ? "proposal-ready" : badgeKey}`;
+        debuggingProposalStatusBadge.textContent = repStale
+          ? "Stale — Cannot Apply"
+          : repCancelled
+            ? "Cancelled — No Files Changed"
+            : pendingRepair.status === "pending_review"
+              ? "Pending Review"
+              : formatCodingTaskStatusLabel(pendingRepair.status);
+      }
+      if (debuggingProposalMeta) {
+        debuggingProposalMeta.textContent = `Diagnosis ${pendingRepair.diagnosis_id} • Run ${pendingRepair.run_id} • Prepared ${formatIsoTimestamp(pendingRepair.created_at)}`;
+      }
+      if (debuggingProposalApproach) {
+        debuggingProposalApproach.textContent = pendingRepair.approach_summary || "";
+      }
+      renderProposedFilesCards(debuggingProposalFilesList, pendingRepair.files);
+
+      if (debuggingProposalNotesBlock && debuggingProposalNotes) {
+        const notes = Array.isArray(pendingRepair.notes) ? pendingRepair.notes : [];
+        if (notes.length > 0) {
+          populateUlList(debuggingProposalNotes, notes, "");
+          debuggingProposalNotesBlock.hidden = false;
+        } else {
+          debuggingProposalNotes.innerHTML = "";
+          debuggingProposalNotesBlock.hidden = true;
+        }
+      }
+
+      if (factoryCancelRepairBtn) {
+        factoryCancelRepairBtn.disabled =
+          isFactoryBusy || pendingRepair.status === "applied" || pendingRepair.status === "cancelled";
+      }
+      if (factoryApplyRepairBtn) {
+        const canApplyRepair =
+          !isFactoryBusy &&
+          p.requirements_approved &&
+          p.design_approved &&
+          !p.design_stale &&
+          !repStale &&
+          pendingRepair.status === "pending_review";
+        factoryApplyRepairBtn.disabled = !canApplyRepair;
+        factoryApplyRepairBtn.textContent = repStale
+          ? "Cannot Apply (Stale)"
+          : repCancelled
+            ? "Cancelled"
+            : "Approve & Apply Repair";
+      }
+    }
+  }
+
   async function loadFactoryProjects(silent = false) {
     if (!silent) {
       hideFactoryError();
@@ -3702,6 +4318,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       activeFactoryProject = await response.json();
       activeFactoryProjectId = activeFactoryProject.id;
+      selectedDebuggingFocusCases.clear();
       testingPresetsProjectId = null;
       testingPresetsState = null;
       if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
@@ -5214,6 +5831,279 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Stage 5: Debugging Stage Navigation & Investigation
+  if (factoryAdvanceDebuggingBtn) {
+    factoryAdvanceDebuggingBtn.addEventListener("click", () => {
+      if (!activeFactoryProject) return;
+      const elig = getDebuggingEligibility(activeFactoryProject);
+      const ds = activeFactoryProject.debugging_state;
+      if (!elig.eligible && (!ds || ds.status === "unavailable")) return;
+      if (factoryDebuggingCard && typeof factoryDebuggingCard.scrollIntoView === "function") {
+        factoryDebuggingCard.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (factoryInvestigateFailureBtn && !factoryInvestigateFailureBtn.disabled) {
+        factoryInvestigateFailureBtn.focus();
+      }
+    });
+  }
+
+  if (factoryDebuggingRetestBtn) {
+    factoryDebuggingRetestBtn.addEventListener("click", () => {
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      const targetPanel = factoryTestingExecutionPanel && !factoryTestingExecutionPanel.hidden
+        ? factoryTestingExecutionPanel
+        : factoryTestingCard;
+      if (targetPanel && typeof targetPanel.scrollIntoView === "function") {
+        targetPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      if (activeFactoryProject) {
+        loadTestingPresets(
+          activeFactoryProject.id,
+          testingWorkdirInput ? testingWorkdirInput.value.trim() || "." : "."
+        );
+      }
+    });
+  }
+
+  if (factoryInvestigateFailureBtn) {
+    factoryInvestigateFailureBtn.addEventListener("click", async () => {
+      if (!activeFactoryProject || isFactoryBusy) return;
+      const elig = getDebuggingEligibility(activeFactoryProject);
+      if (!elig.eligible) return;
+
+      const lastRun = activeFactoryProject.testing_state
+        ? activeFactoryProject.testing_state.last_run
+        : null;
+      const focusCases = Array.from(selectedDebuggingFocusCases);
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading(
+        `Debugging Agent is inspecting saved failure output (${lastRun ? lastRun.run_id : "latest run"}) and reading relevant workspace files...`
+      );
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/debugging/investigate`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({
+              run_id: lastRun ? lastRun.run_id : null,
+              focus_test_case_ids: focusCases,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Debugging investigation failed (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        const pendingRep =
+          activeFactoryProject.debugging_state &&
+          activeFactoryProject.debugging_state.pending_repair_proposal;
+        showFactorySuccess(
+          pendingRep
+            ? "Debugging diagnosis complete and repair proposal prepared for inspection. Review every file below before approving."
+            : "Debugging diagnosis complete and saved. No workspace files were modified."
+        );
+      } catch (err) {
+        console.error("Investigate failure error:", err);
+        showFactoryError(err.message || "Failed to investigate failure.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  if (factoryCancelRepairBtn) {
+    factoryCancelRepairBtn.addEventListener("click", async () => {
+      const ds = activeFactoryProject ? activeFactoryProject.debugging_state : null;
+      const pending = ds ? ds.pending_repair_proposal : null;
+      if (!activeFactoryProject || !pending || isFactoryBusy) return;
+
+      setFactoryControlsBusy(true);
+      hideFactoryError();
+      hideFactorySuccess();
+      showFactoryLoading("Cancelling repair proposal...");
+
+      try {
+        const response = await fetch(
+          `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/debugging/repair/cancel`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Accept": "application/json",
+            },
+            body: JSON.stringify({ proposal_id: pending.proposal_id }),
+          }
+        );
+
+        if (!response.ok) {
+          let detail = `Failed to cancel repair proposal (${response.status})`;
+          try {
+            const errData = await response.json();
+            if (errData && errData.detail) detail = errData.detail;
+          } catch { }
+          throw new Error(detail);
+        }
+
+        activeFactoryProject = await response.json();
+        await loadFactoryProjects(true);
+        renderFactoryProjectsList();
+        renderActiveFactoryProject();
+        showFactorySuccess("Cancelled repair proposal. Workspace files were left untouched.");
+      } catch (err) {
+        console.error("Cancel repair proposal error:", err);
+        showFactoryError(err.message || "Failed to cancel repair proposal.");
+      } finally {
+        hideFactoryLoading();
+        setFactoryControlsBusy(false);
+      }
+    });
+  }
+
+  async function executeApplyRepairProposal(proposalId, confirmedOverwritePaths = []) {
+    if (!activeFactoryProject || isFactoryBusy) return;
+
+    setFactoryControlsBusy(true);
+    hideFactoryError();
+    hideFactorySuccess();
+    showFactoryLoading("Applying approved debugging repair to workspace...");
+
+    let needsOverwriteConfirm = null;
+
+    try {
+      const response = await fetch(
+        `/factory/projects/${encodeURIComponent(activeFactoryProject.id)}/debugging/repair/apply`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+          },
+          body: JSON.stringify({
+            proposal_id: proposalId,
+            approved: true,
+            confirmed_overwrite_paths: confirmedOverwritePaths,
+          }),
+        }
+      );
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+
+      if (
+        response.status === 409 &&
+        data &&
+        data.conflict_type === "overwrite_confirmation_required" &&
+        Array.isArray(data.existing_files) &&
+        data.existing_files.length > 0
+      ) {
+        needsOverwriteConfirm = data.existing_files;
+        return;
+      }
+
+      if (!response.ok) {
+        if (data && data.project) {
+          activeFactoryProject = data.project;
+          await loadFactoryProjects(true);
+          renderFactoryProjectsList();
+          renderActiveFactoryProject();
+        }
+        if (data && Array.isArray(data.applied_files) && data.applied_files.length > 0) {
+          testingPresetsProjectId = null;
+          await loadWorkspaceFiles();
+        }
+        throw new Error((data && data.detail) || `Failed to apply repair proposal (${response.status})`);
+      }
+
+      if (data && data.project) {
+        activeFactoryProject = data.project;
+      }
+      testingPresetsProjectId = null;
+      if (testingApproveExecCheckbox) testingApproveExecCheckbox.checked = false;
+      await loadFactoryProjects(true);
+      await loadWorkspaceFiles();
+
+      const appliedList = data && Array.isArray(data.applied_files)
+        ? data.applied_files.map((item) => item.path)
+        : [];
+      if (
+        currentSelectedFile &&
+        appliedList.includes(currentSelectedFile) &&
+        workspaceViewer &&
+        !workspaceViewer.hidden
+      ) {
+        await viewWorkspaceFile(currentSelectedFile);
+      }
+
+      renderFactoryProjectsList();
+      renderActiveFactoryProject();
+      showFactorySuccess(
+        (data && data.detail) ||
+          "Approved repair applied. Previous test results are now stale — review and approve a fresh Stage 4 test run to verify."
+      );
+    } catch (err) {
+      console.error("Apply repair proposal error:", err);
+      showFactoryError(err.message || "Failed to apply repair proposal.");
+    } finally {
+      hideFactoryLoading();
+      setFactoryControlsBusy(false);
+
+      if (needsOverwriteConfirm) {
+        const fileListItems = needsOverwriteConfirm
+          .map((filePath) => `<li><code>${escapeHtml(filePath)}</code></li>`)
+          .join("");
+        showModal({
+          title: "Confirm Overwrite",
+          bodyHtml: `
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <p>The following workspace file(s) already exist and will be overwritten by this repair:</p>
+              <ul style="padding-left: 20px; margin: 4px 0;">${fileListItems}</ul>
+              <p style="font-size: 0.85rem; color: var(--text-muted);">Choose <strong>Overwrite &amp; Apply Repair</strong> to write those file(s), or <strong>Cancel</strong> to leave workspace untouched.</p>
+            </div>
+          `,
+          confirmText: "Overwrite & Apply Repair",
+          cancelText: "Cancel",
+          confirmVariant: "danger",
+          onConfirm: async () => {
+            await executeApplyRepairProposal(proposalId, needsOverwriteConfirm);
+          },
+        });
+      }
+    }
+  }
+
+  if (factoryApplyRepairBtn) {
+    factoryApplyRepairBtn.addEventListener("click", async () => {
+      const ds = activeFactoryProject ? activeFactoryProject.debugging_state : null;
+      const pending = ds ? ds.pending_repair_proposal : null;
+      if (!activeFactoryProject || !pending) return;
+      if (ds.stale || pending.stale || pending.status !== "pending_review") return;
+      await executeApplyRepairProposal(pending.proposal_id, []);
+    });
+  }
+
   // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
@@ -5276,8 +6166,10 @@ document.addEventListener("DOMContentLoaded", () => {
     renderDesignSection,
     renderCodingSection,
     renderTestingSection,
+    renderDebuggingSection,
     executeApplyCodingProposal,
     executeApplyTestFilesProposal,
+    executeApplyRepairProposal,
     loadTestingPresets,
     parseDesignFormPayload,
     viewWorkspaceFile,

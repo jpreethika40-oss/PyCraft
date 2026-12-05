@@ -33,7 +33,7 @@ PyCraft/
 │   ├── __init__.py           # Package marker for the app module
 │   ├── main.py               # FastAPI routes, input validation & API endpoints
 │   ├── workspace.py          # Workspace isolation, path containment & safe read/write/delete tools
-│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding/Testing roles, and stage gates
+│   ├── factory.py            # Factory project persistence, Requirements/Design/Coding/Testing/Debugging roles, and stage gates
 │   ├── agent.py              # Autonomous agent loop, function calling & strict tool allowlist
 │   └── static/
 │       ├── index.html        # Clean, responsive chat, workspace & Software Factory interface
@@ -50,7 +50,8 @@ PyCraft/
 │   ├── test_factory_phase1.py    # Automated test suite for Factory Phase 1 & Requirements Analyst
 │   ├── test_factory_phase2.py    # Automated test suite for Factory Phase 2 & Design Agent
 │   ├── test_factory_phase3.py    # Automated test suite for Factory Phase 3 & Coding Agent
-│   └── test_factory_phase4.py    # Automated test suite for Factory Phase 4 & Testing Agent
+│   ├── test_factory_phase4.py    # Automated test suite for Factory Phase 4 & Testing Agent
+│   └── test_factory_phase5.py    # Automated test suite for Factory Phase 5 & Debugging Agent
 ├── .env.example              # Environment variables template (GEMINI_API_KEY, GEMINI_MODEL, PYCRAFT_WORKSPACE, PYCRAFT_FACTORY_DIR)
 ├── .gitignore                # Ignores venv, caches, local .env & OS files
 ├── requirements.txt          # Python dependencies (fastapi, uvicorn, google-genai)
@@ -518,6 +519,32 @@ In **Factory Phase 4**, any project with **explicitly approved requirements and 
 3. Click **Approve Test Plan**, then review any pending test files and click **Approve & Save Test Files** (confirm overwrite if replacing an existing test file).
 4. Inspect the detected stack, allowlisted command preview, workspace working directory, and warning notice; tick the explicit approval box and click **Approve & Run Tests** to see real exit code and stdout/stderr output.
 5. Refresh the page to confirm plan/run persistence, and edit a source file in Workspace to verify prior test plans/runs immediately switch to **Stale**.
+
+---
+
+## Software Factory — Phase 5: Debugging Agent
+
+In **Factory Phase 5**, any project with approved requirements, an approved non-stale design, and a **current (non-stale) saved test run that `failed` or `timed_out`** can invoke a specialist **Debugging Agent** (`Debugging Agent`, running on the same configured Gemini model `GEMINI_MODEL`) to diagnose the failure and prepare a reviewable repair proposal.
+
+### Strict Eligibility, Evidence vs Hypotheses & Approval Rules
+- **Eligibility Enforcement:** Debugging is blocked (`HTTP 409`) when requirements or design are unapproved/stale, or when the latest test run is missing, `passed`, `not_run` (0 tests), or `stale` (after files changed).
+- **Grounded Evidence vs Hypotheses:** The Debugging Agent receives the exact saved test output, saved test plan/cases, approved requirements and design, related implementation task, and workspace files safely read via `app/workspace.py` (`MAX_CODING_CONTEXT_FILES`, `MAX_CODING_CONTEXT_BYTES`, secret/binary exclusions). Its structured response strictly separates factual `observed_evidence` from `likely_cause_hypotheses` (explicitly marked `is_proven=False` unless directly demonstrated by the inspected code and output) alongside `confidence_notes`, `affected_files`, traceability links, `recommended_repair`, and `verification_steps`.
+- **Review-Before-Write Repairs:** Investigating a failure never modifies workspace files or runs tests. Optional proposed repairs (`repair_files`, max `8` files / `100 KB` per file) remain pending inside project metadata until explicitly **Cancelled** (`POST /factory/projects/{id}/debugging/repair/cancel`) or **Approved & Applied** (`POST /factory/projects/{id}/debugging/repair/apply`).
+- **Safeguards & Manual Re-Test Loop:** Applying a repair revalidates every path via `app/workspace.py`, enforces existing-file overwrite confirmation (`HTTP 409 overwrite_confirmation_required`), reports partial failures cleanly, marks the prior test result **`stale`**, and **never auto-runs tests or loops fixes**. To verify whether the repair worked, the user returns to Stage 4 and explicitly approves a fresh allowlisted test run.
+- **Scope Limit:** Stage 6 (**Documentation**) appears as planned next and returns `HTTP 501 Not Implemented` in Phase 5.
+
+### Factory Phase 5 API Endpoints
+- `POST /factory/projects/{project_id}/debugging/investigate` — Investigate the active non-stale failed/timed_out run and persist diagnosis + optional pending repair proposal.
+- `POST /factory/projects/{project_id}/debugging/repair/cancel` — Cancel the active pending repair proposal without writing to workspace.
+- `POST /factory/projects/{project_id}/debugging/repair/apply` — Explicitly approve and apply the displayed repair proposal (`proposal_id`, `approved`, `confirmed_overwrite_paths`) and mark previous test results stale.
+- `POST /factory/projects/{project_id}/stages/{stage_name}` — Returns `200`/`409` for `debugging` based on failure eligibility and `501` for `documentation` in Phase 5.
+
+### Manual Verification Steps (Phase 5 Browser Walkthrough)
+1. Approve requirements/design, implement a task via Coding, save a test file in Testing, and run tests so a real assertion failure (`failed`) is saved.
+2. Confirm **5. Debugging** unlocks. Optionally select failing test cases and click **Investigate Failure**.
+3. Inspect the **Saved Test Output (Observed Facts)** panel separately from the **Debugging Diagnosis** (`Observed Evidence` vs `Hypothesis (Not Proven)` / `Confirmed by Evidence` badges, affected files, and confidence notes).
+4. Review the complete proposed repair file contents under **Proposed Repair Changes**. Click **Cancel Repair** once to confirm files remain untouched, or click **Approve & Apply Repair** (confirm overwrite if prompted).
+5. Confirm prior test results show **Stale** and the re-test banner appears, then click **Go to Stage 4 Execution** and explicitly approve a fresh test run to confirm the fix passes.
 
 ---
 

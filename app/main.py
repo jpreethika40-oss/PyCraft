@@ -30,13 +30,16 @@ from app.factory import (
     ApplyCodingProposalResponse,
     ApproveAndApplyProposalRequest,
     ApproveDesignRequest,
+    ApproveRepairProposalRequest,
     ApproveRequirementsRequest,
     ApproveTestFilesRequest,
     ApproveTestPlanRequest,
     CancelCodingProposalRequest,
+    CancelRepairProposalRequest,
     CancelTestFilesRequest,
     CodingApplyError,
     CodingProposalStaleError,
+    DebuggingBlockedError,
     DesignDraft,
     DesignStaleError,
     FactoryConfigError,
@@ -47,6 +50,7 @@ from app.factory import (
     GenerateCodingProposalRequest,
     GenerateRequirementsRequest,
     GenerateTestPlanRequest,
+    InvestigateFailureRequest,
     OverwriteConfirmationRequiredError,
     ProjectCreateRequest,
     ProjectUpdateRequest,
@@ -59,25 +63,30 @@ from app.factory import (
     TestPresetsResponse,
     TestingStaleError,
     apply_coding_proposal,
+    apply_repair_proposal,
     apply_test_file_proposal,
     approve_project_design,
     approve_project_requirements,
     approve_testing_plan,
     cancel_coding_proposal,
+    cancel_repair_proposal,
     cancel_test_file_proposal,
     check_next_stage_access,
     create_project,
     detect_workspace_test_environment,
     generate_coding_proposal_draft,
+    generate_debugging_diagnosis_draft,
     generate_design_draft,
     generate_requirements_draft,
     generate_testing_plan_draft,
     get_project,
     list_projects,
     prepare_coding_task_context,
+    prepare_debugging_context,
     prepare_testing_task_context,
     run_approved_test_suite,
     save_generated_coding_proposal,
+    save_generated_debugging_diagnosis,
     save_generated_design,
     save_generated_requirements,
     save_generated_testing_plan,
@@ -686,12 +695,12 @@ async def chat_endpoint(request: Request, payload: ChatRequest):
 
 
 # ---------------------------------------------------------------------------
-# Factory Endpoints: Projects, Requirements (1), Design (2), Coding (3) & Testing (4)
+# Factory Endpoints: Requirements (1), Design (2), Coding (3), Testing (4) & Debugging (5)
 # ---------------------------------------------------------------------------
 
 def _handle_factory_storage_error(exc: Exception, project_id: str = "") -> HTTPException:
     """Map Factory domain exceptions to safe HTTP status codes without leaking paths or secrets."""
-    if isinstance(exc, TestExecutionBlockedError):
+    if isinstance(exc, (TestExecutionBlockedError, DebuggingBlockedError)):
         return HTTPException(status_code=exc.status_code, detail=str(exc))
     if isinstance(exc, FileNotFoundError):
         return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
@@ -1246,6 +1255,139 @@ async def run_factory_testing_endpoint(
 
 
 @app.post(
+    "/factory/projects/{project_id}/debugging/investigate",
+    response_model=FactoryProject,
+    summary="Investigate an eligible failed or timed-out test run and prepare diagnosis/repair proposal",
+    tags=["factory"],
+)
+async def investigate_factory_debugging_endpoint(
+    project_id: str,
+    payload: InvestigateFailureRequest | None = Body(default=None),
+):
+    """
+    Use PyCraft's Debugging Agent specialist role (running on the configured Gemini model)
+    to analyze a saved non-stale failed/timed_out test run using approved requirements, design,
+    related task, saved test plan, and safely read workspace files without modifying any files
+    or rerunning tests automatically.
+    """
+    try:
+        (
+            project,
+            plan,
+            last_run,
+            related_task,
+            all_workspace_files,
+            context_files,
+            clean_focus_ids,
+        ) = prepare_debugging_context(
+            project_id=project_id,
+            run_id=payload.run_id if payload else None,
+            focus_test_case_ids=payload.focus_test_case_ids if payload else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+    try:
+        draft = await generate_debugging_diagnosis_draft(
+            project=project,
+            plan=plan,
+            last_run=last_run,
+            related_task=related_task,
+            all_workspace_files=all_workspace_files,
+            context_files=context_files,
+            focus_test_case_ids=clean_focus_ids,
+        )
+    except Exception as exc:
+        raise _handle_factory_ai_error(exc, "Debugging Agent", project_id)
+
+    try:
+        return save_generated_debugging_diagnosis(
+            project_id=project_id,
+            run_id=last_run.run_id,
+            draft=draft,
+            context_files_read=list(context_files.keys()),
+            expected_requirements_approved_at=project.approved_at,
+            expected_design_approved_at=project.design_approved_at,
+            expected_workspace_fingerprint=last_run.workspace_fingerprint,
+        )
+    except Exception as exc:
+        if isinstance(exc, FactoryOutputError):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=str(exc),
+            )
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/debugging/repair/cancel",
+    response_model=FactoryProject,
+    summary="Cancel pending debugging repair proposal without changing workspace files",
+    tags=["factory"],
+)
+async def cancel_factory_debugging_repair_endpoint(
+    project_id: str,
+    payload: CancelRepairProposalRequest | None = Body(default=None),
+):
+    """Cancel the current pending repair proposal without writing workspace files."""
+    try:
+        return cancel_repair_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id if payload else None,
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
+    "/factory/projects/{project_id}/debugging/repair/apply",
+    response_model=ApplyCodingProposalResponse,
+    summary="Explicitly approve and apply the exact displayed repair proposal to workspace",
+    tags=["factory"],
+)
+async def apply_factory_debugging_repair_endpoint(
+    project_id: str,
+    payload: ApproveRepairProposalRequest,
+):
+    """
+    Explicitly approve and apply pending repair files via safe workspace checks, respecting
+    overwrite confirmation rules, marking previous test results stale, and never auto-running tests.
+    """
+    try:
+        return apply_repair_proposal(
+            project_id=project_id,
+            proposal_id=payload.proposal_id,
+            approved=payload.approved,
+            confirmed_overwrite_paths=payload.confirmed_overwrite_paths,
+        )
+    except OverwriteConfirmationRequiredError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_409_CONFLICT,
+            content={
+                "detail": str(exc),
+                "conflict_type": "overwrite_confirmation_required",
+                "existing_files": exc.existing_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except CodingApplyError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "detail": str(exc),
+                "status": exc.apply_status,
+                "conflict_type": "apply_failed",
+                "applied_files": [item.model_dump() for item in exc.applied_files],
+                "failed_files": [item.model_dump() for item in exc.failed_files],
+                "skipped_files": exc.skipped_files,
+                "project": exc.project.model_dump() if exc.project else None,
+            },
+        )
+    except Exception as exc:
+        raise _handle_factory_storage_error(exc, project_id)
+
+
+@app.post(
     "/factory/projects/{project_id}/stages/{stage_name}",
     response_model=StageAccessResponse,
     summary="Stage transition gate for Factory stages",
@@ -1255,10 +1397,10 @@ async def advance_factory_stage_endpoint(project_id: str, stage_name: str):
     """
     Enforce the Factory stage gates:
     - 'design' requires approved requirements (returns HTTP 409 otherwise, 200 when ready).
-    - 'coding' requires both approved requirements and approved non-stale design (200 when ready).
-    - 'testing' requires both approved requirements and approved non-stale design (200 when ready).
-    - Later stages ('debugging', 'documentation') require approved requirements and
-      design (409 otherwise) and return HTTP 501 in Phase 4.
+    - 'coding' and 'testing' require approved requirements and approved non-stale design (200 when ready).
+    - 'debugging' requires approved requirements, current design, and an eligible failed/timed_out
+      non-stale test run (409 otherwise).
+    - Later stage ('documentation') returns HTTP 501 in Phase 5.
     """
     try:
         return check_next_stage_access(project_id=project_id, stage_name=stage_name)
